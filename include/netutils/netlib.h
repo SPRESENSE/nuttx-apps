@@ -228,6 +228,27 @@ ssize_t netlib_get_devices(FAR struct netlib_device_s *devlist,
                            unsigned int nentries, sa_family_t family);
 #endif
 
+#ifdef CONFIG_NETDEV_ETHTOOL_IOCTL
+/* Perform an ethtool ioctl on the named device.  data points to an
+ * ethtool request structure (e.g. struct ethtool_chns).
+ *
+ * Return: 0 on success; -1 on failure with errno set.
+ */
+
+int netlib_ethtool_ioctl(FAR const char *ifname, FAR void *data);
+
+/* Get or set the mask of combined channels that are switched on.  Bit n
+ * set means channel n is on; e.g. 0x51 means channels 0, 4 and 6.
+ *
+ * Return: 0 on success; -1 on failure with errno set.
+ */
+
+int netlib_ethtool_getchannel(FAR const char *ifname,
+                              FAR uint32_t *combined_chns_map);
+int netlib_ethtool_setchannel(FAR const char *ifname,
+                              uint32_t combined_chns_map);
+#endif
+
 /* Convert a textual representation of an IP address to a numerical
  * representation.
  *
@@ -478,6 +499,11 @@ FAR struct ipt_entry *netlib_ipt_masquerade_entry(FAR const char *ifname);
 FAR struct ipt_entry *netlib_ipt_filter_entry(FAR const char *target,
                                               int verdict,
                                               uint8_t match_proto);
+FAR struct ipt_entry *netlib_ipt_filter_entry_limit(FAR const char *target,
+                                                    int verdict,
+                                                    uint8_t match_proto,
+                                                    uint32_t avg,
+                                                    uint32_t burst);
 #    endif
 #  endif /* CONFIG_NET_IPv4 */
 #  ifdef CONFIG_NET_IPv6
@@ -502,6 +528,11 @@ int netlib_ip6t_fillifname(FAR struct ip6t_entry *entry,
 FAR struct ip6t_entry *netlib_ip6t_filter_entry(FAR const char *target,
                                                 int verdict,
                                                 uint8_t match_proto);
+FAR struct ip6t_entry *netlib_ip6t_filter_entry_limit(FAR const char *target,
+                                                      int verdict,
+                                                      uint8_t match_proto,
+                                                      uint32_t avg,
+                                                      uint32_t burst);
 #    endif
 #  endif /* CONFIG_NET_IPv6 */
 #endif /* CONFIG_NET_IPTABLES */
@@ -550,6 +581,10 @@ int netlib_del_ipv4dnsaddr_by_index(int index);
 int netlib_set_ipv6dnsaddr(FAR const struct in6_addr *inaddr);
 int netlib_del_ipv6dnsaddr(FAR const struct in6_addr *inaddr);
 int netlib_del_ipv6dnsaddr_by_index(int index);
+#endif
+
+#ifdef CONFIG_NETDB_DNSCLIENT
+void netlib_clear_dnsaddr(void);
 #endif
 
 int netlib_set_mtu(FAR const char *ifname, int mtu);

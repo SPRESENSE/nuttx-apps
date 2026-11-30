@@ -89,6 +89,7 @@ if(CONFIG_NETUTILS_LIBWEBSOCKETS)
       ${LIBWEBSOCKETS_DIR}/lib/core
       ${LIBWEBSOCKETS_DIR}/lib/plat/unix
       ${LIBWEBSOCKETS_DIR}/lib/event-libs
+      ${LIBWEBSOCKETS_DIR}/lib/event-libs/libuv
       ${LIBWEBSOCKETS_DIR}/lib/system/smd
       ${LIBWEBSOCKETS_DIR}/lib/system/metrics
       ${LIBWEBSOCKETS_DIR}/lib/core-net
@@ -165,6 +166,10 @@ if(CONFIG_NETUTILS_LIBWEBSOCKETS)
       ${LIBWEBSOCKETS_DIR}/lib/roles/http/client/client-http.c
       ${LIBWEBSOCKETS_DIR}/lib/event-libs/poll/poll.c)
 
+  if(CONFIG_LIBUV)
+    list(APPEND CSRCS ${LIBWEBSOCKETS_DIR}/lib/event-libs/libuv/libuv.c)
+  endif()
+
   if(CONFIG_NETUTILS_LIBWEBSOCKETS_SERVER)
     list(APPEND INCDIR ${LIBWEBSOCKETS_DIR}/lib/roles/http/server)
     list(APPEND CSRCS ${LIBWEBSOCKETS_DIR}/lib/roles/ws/server-ws.c
@@ -217,5 +222,121 @@ if(CONFIG_NETUTILS_LIBWEBSOCKETS)
   target_sources(libwebsockets PRIVATE ${CSRCS})
   target_compile_options(libwebsockets PRIVATE ${FLAGS})
   target_include_directories(libwebsockets PRIVATE ${INCDIR})
+
+  if(CONFIG_NETUTILS_LIBWEBSOCKETS_TEST)
+    set(LIBWEBSOCKETS_API_TEST_DIR
+        ${LIBWEBSOCKETS_DIR}/minimal-examples/api-tests)
+    set(LIBWEBSOCKETS_HTTP_CLIENT_TEST_DIR
+        ${LIBWEBSOCKETS_DIR}/minimal-examples/http-client)
+    set(LIBWEBSOCKETS_WS_CLIENT_TEST_DIR
+        ${LIBWEBSOCKETS_DIR}/minimal-examples/ws-client)
+
+    macro(add_lws_test_app PROG)
+      nuttx_add_application(
+        NAME
+        ${PROG}
+        STACKSIZE
+        ${CONFIG_NETUTILS_LIBWEBSOCKETS_TEST_STACKSIZE}
+        PRIORITY
+        ${SCHED_PRIORITY_DEFAULT}
+        SRCS
+        ${ARGN}
+        INCLUDE_DIRECTORIES
+        ${INCDIR}
+        COMPILE_FLAGS
+        ${FLAGS}
+        DEPENDS
+        libwebsockets)
+    endmacro()
+
+    add_lws_test_app(libwebsockets_test_lejp
+                     ${LIBWEBSOCKETS_API_TEST_DIR}/api-test-lejp/main.c)
+
+    add_lws_test_app(libwebsockets_test_lws_tokenize
+                     ${LIBWEBSOCKETS_API_TEST_DIR}/api-test-lws_tokenize/main.c)
+
+    add_lws_test_app(libwebsockets_test_lws_map
+                     ${LIBWEBSOCKETS_API_TEST_DIR}/api-test-lws_map/main.c)
+
+    add_lws_test_app(libwebsockets_test_lws_lwsac
+                     ${LIBWEBSOCKETS_API_TEST_DIR}/api-test-lwsac/main.c)
+
+    add_lws_test_app(libwebsockets_test_lws_cache
+                     ${LIBWEBSOCKETS_API_TEST_DIR}/api-test-lws_cache/main.c)
+
+    set(LECP_TEST_SRCS
+        ${LIBWEBSOCKETS_API_TEST_DIR}/api-test-lecp/main.c
+        ${LIBWEBSOCKETS_DIR}/lib/misc/lecp.c
+        ${LIBWEBSOCKETS_DIR}/lib/misc/ieeehalfprecision.c)
+    add_lws_test_app(libwebsockets_test_lws_lecp ${LECP_TEST_SRCS})
+
+    set(DSH_TEST_SRCS ${LIBWEBSOCKETS_API_TEST_DIR}/api-test-lws_dsh/main.c
+                      ${LIBWEBSOCKETS_DIR}/lib/core-net/lws-dsh.c)
+    add_lws_test_app(libwebsockets_test_lws_dsh ${DSH_TEST_SRCS})
+
+    set(JSON_TEST_SRCS
+        ${LIBWEBSOCKETS_API_TEST_DIR}/api-test-lws_struct-json/main.c
+        ${LIBWEBSOCKETS_DIR}/minimal-examples/api-tests/api-test-lws_struct-json/test2.c
+        ${LIBWEBSOCKETS_DIR}/lib/misc/lws-struct-lejp.c)
+    add_lws_test_app(libwebsockets_test_lws_struct_json ${JSON_TEST_SRCS})
+
+    add_lws_test_app(
+      libwebsockets_test_lws_http_client
+      ${LIBWEBSOCKETS_HTTP_CLIENT_TEST_DIR}/minimal-http-client/minimal-http-client.c
+    )
+
+    # Uses lws_tls_peer_cert_info(), which needs LWS_WITH_TLS
+
+    if(CONFIG_NETUTILS_LIBWEBSOCKETS_TLS)
+      add_lws_test_app(
+        libwebsockets_test_lws_http_client_certinfo
+        ${LIBWEBSOCKETS_HTTP_CLIENT_TEST_DIR}/minimal-http-client-certinfo/minimal-http-client-certinfo.c
+      )
+    endif()
+
+    add_lws_test_app(
+      libwebsockets_test_lws_http_client_h2_rxflow
+      ${LIBWEBSOCKETS_HTTP_CLIENT_TEST_DIR}/minimal-http-client-h2-rxflow/minimal-http-client.c
+    )
+
+    add_lws_test_app(
+      libwebsockets_test_lws_http_client_hugeurl
+      ${LIBWEBSOCKETS_HTTP_CLIENT_TEST_DIR}/minimal-http-client-hugeurl/minimal-http-client-hugeurl.c
+    )
+
+    # Uses simultaneous_ssl_restriction, which needs LWS_WITH_TLS
+
+    if(CONFIG_NETUTILS_LIBWEBSOCKETS_TLS)
+      add_lws_test_app(
+        libwebsockets_test_lws_http_client_multi
+        ${LIBWEBSOCKETS_HTTP_CLIENT_TEST_DIR}/minimal-http-client-multi/minimal-http-client-multi.c
+      )
+    endif()
+
+    add_lws_test_app(
+      libwebsockets_test_lws_http_client_post
+      ${LIBWEBSOCKETS_HTTP_CLIENT_TEST_DIR}/minimal-http-client-post/minimal-http-client-post.c
+    )
+
+    add_lws_test_app(
+      libwebsockets_test_lws_ws_client
+      ${LIBWEBSOCKETS_WS_CLIENT_TEST_DIR}/minimal-ws-client/minimal-ws-client.c)
+
+    add_lws_test_app(
+      libwebsockets_test_lws_ws_client_ping
+      ${LIBWEBSOCKETS_WS_CLIENT_TEST_DIR}/minimal-ws-client-ping/minimal-ws-client-ping.c
+    )
+
+    add_lws_test_app(
+      libwebsockets_test_lws_ws_client_rx
+      ${LIBWEBSOCKETS_WS_CLIENT_TEST_DIR}/minimal-ws-client-rx/minimal-ws-client.c
+    )
+
+    add_lws_test_app(
+      libwebsockets_test_lws_ws_client_spam
+      ${LIBWEBSOCKETS_WS_CLIENT_TEST_DIR}/minimal-ws-client-spam/minimal-ws-client-spam.c
+    )
+
+  endif()
 
 endif()

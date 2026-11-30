@@ -144,9 +144,9 @@
 
 /* #undef LWS_HAVE_SSL_CTX_get0_certificate */
 
-/* #undef LWS_HAVE_SSL_CTX_load_verify_file */
+#define LWS_HAVE_SSL_CTX_load_verify_file
 
-/* #undef LWS_HAVE_SSL_CTX_load_verify_dir */
+#define LWS_HAVE_SSL_CTX_load_verify_dir
 
 /* #undef LWS_HAVE_SSL_CTX_set1_param */
 
@@ -188,7 +188,7 @@
 /* #undef LWS_NO_CLIENT */
 #define LWS_NO_DAEMONIZE
 #ifdef CONFIG_NETUTILS_LIBWEBSOCKETS_TLS
-#define LWS_OPENSSL_CLIENT_CERTS "/etc/ssl/certs"
+#define LWS_OPENSSL_CLIENT_CERTS CONFIG_NETUTILS_LIBWEBSOCKETS_CERTS
 #define LWS_OPENSSL_SUPPORT
 #endif
 /* #undef LWS_PLAT_OPTEE */
@@ -278,7 +278,10 @@
 
 /* #undef LWS_WITH_LIBEVENT */
 
-/* #undef LWS_WITH_LIBUV */
+#ifdef CONFIG_LIBUV
+#  define LWS_WITH_EVENT_LIBS
+#  define LWS_WITH_LIBUV
+#endif
 
 /* #undef LWS_WITH_SDEVENT */
 #define LWS_WITH_LWSAC
@@ -374,8 +377,6 @@
 /* #undef USE_OLD_CYASSL */
 
 /* #undef USE_WOLFSSL */
-
-/* #undef LWS_WITH_EVENT_LIBS */
 
 /* #undef LWS_WITH_EVLIB_PLUGINS */
 

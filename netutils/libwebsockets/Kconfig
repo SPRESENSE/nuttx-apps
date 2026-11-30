@@ -27,9 +27,13 @@
 config NETUTILS_LIBWEBSOCKETS
 	bool "libwebsockets library (current version)"
 	default n
-	depends on NET
+	depends on NET_TCPPROTO_OPTIONS
 	---help---
 		Enables the libwebsockets library.
+
+config NETUTILS_LIBWEBSOCKETS_TEST
+	tristate "Enable libwebsockets test"
+	default n
 
 if NETUTILS_LIBWEBSOCKETS
 
@@ -52,5 +56,21 @@ config NETUTILS_LIBWEBSOCKETS_TLS
 		Enable TLS in libwebsockets via the OpenSSL-mbedTLS
 		wrapper. Requires CONFIG_OPENSSL_MBEDTLS_WRAPPER.
 		When disabled, only plain ws:// connections are supported.
+
+config NETUTILS_LIBWEBSOCKETS_CERTS
+	string "Default CA certificate path"
+	default "/etc/ssl/certs"
+	depends on NETUTILS_LIBWEBSOCKETS_TLS
+	---help---
+		File system path that libwebsockets loads trusted CA
+		certificates from when a client verifies the server.
+
+endif
+
+if NETUTILS_LIBWEBSOCKETS_TEST
+
+config NETUTILS_LIBWEBSOCKETS_TEST_STACKSIZE
+	int "Task's stack size"
+	default 8192
 
 endif

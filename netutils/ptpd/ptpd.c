@@ -158,6 +158,7 @@ struct ptp_state_s
   int64_t last_adjtime_ns;
   long drift_avg_total_ms;
   long drift_ppb;
+  bool clock_initialized;                  /* Clock set from the first sample */
   bool has_last_delta;
 #if CONFIG_NETUTILS_PTPD_OUTLIER_THRESHOLD_NS > 0
   int64_t delta_hist[PTP_OUTLIER_HISTORY];
@@ -1445,7 +1446,7 @@ static int ptp_periodic_send(FAR struct ptp_state_s *state)
       interval_s = (state->delayreq_interval > 0) ?
                     state->delayreq_interval : 1;
 
-      if (timespec_to_ms(&delta) >= interval_s * MSEC_PER_SEC)
+      if (timespec_to_ms(&delta) >= (int64_t)interval_s * MSEC_PER_SEC)
         {
           ptp_send_delay_req(state);
         }
@@ -1464,7 +1465,7 @@ static int ptp_periodic_send(FAR struct ptp_state_s *state)
       interval_s = (state->delayreq_interval > 0) ?
                     state->delayreq_interval : 1;
 
-      if (timespec_to_ms(&delta) >= interval_s * MSEC_PER_SEC)
+      if (timespec_to_ms(&delta) >= (int64_t)interval_s * MSEC_PER_SEC)
         {
           ptp_send_pdelay_req(state);
         }
@@ -1588,14 +1589,15 @@ static int ptp_update_local_clock(FAR struct ptp_state_s *state,
   delta_ns += state->path_delay_ns;
   absdelta_ns = (delta_ns < 0) ? -delta_ns : delta_ns;
 
-  if (absdelta_ns > adj_limit_ns)
+  if (absdelta_ns > adj_limit_ns || !state->clock_initialized)
     {
-      /* Large difference, move by jumping.
+      /* First call or large difference, move by jumping.
        * Account for delay since packet was received.
        */
 
       struct timespec new_time;
 
+      state->clock_initialized = true;
       ptp_gettime(state, &new_time);
       clock_timespec_subtract(&new_time, local_timestamp, &new_time);
       clock_timespec_add(&new_time, remote_timestamp, &new_time);
@@ -1718,8 +1720,8 @@ static int ptp_update_local_clock(FAR struct ptp_state_s *state,
            * current phase error.
            */
 
-          adjustment_ns = state->drift_ppb * CONFIG_CLOCK_ADJTIME_PERIOD_MS
-                          / MSEC_PER_SEC;
+          adjustment_ns = (int64_t)state->drift_ppb *
+                          CONFIG_CLOCK_ADJTIME_PERIOD_MS / MSEC_PER_SEC;
           adjustment_ns += delta_ns;
         }
 
@@ -2334,6 +2336,7 @@ static int ptp_process_rx_packet(FAR struct ptp_state_s *state,
 
 /* Signal handler for status / stop requests */
 
+#ifdef CONFIG_ENABLE_ALL_SIGNALS
 static void ptp_signal_handler(int signo, FAR siginfo_t *siginfo,
                                FAR void *context)
 {
@@ -2365,6 +2368,7 @@ static void ptp_setup_sighandlers(FAR struct ptp_state_s *state)
   sigaction(SIGHUP, &act, NULL);
   sigaction(SIGUSR1, &act, NULL);
 }
+#endif
 
 /* Populate status information structure from current state */
 
@@ -2539,7 +2543,9 @@ int ptpd_start(FAR const struct ptpd_config_s *config)
       timeout = CONFIG_NETUTILS_PTPD_SYNC_INTERVAL_MSEC;
     }
 
+#ifdef CONFIG_ENABLE_ALL_SIGNALS
   ptp_setup_sighandlers(state);
+#endif
 
   pollfds[0].events = POLLIN;
   pollfds[0].fd = state->event_socket;

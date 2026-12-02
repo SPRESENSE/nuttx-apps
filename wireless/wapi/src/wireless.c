@@ -208,19 +208,19 @@ static int wapi_parse_mode(int iw_mode, FAR enum wapi_mode_e *wapi_mode)
 {
   switch (iw_mode)
     {
-    case WAPI_MODE_AUTO:
-    case WAPI_MODE_ADHOC:
-    case WAPI_MODE_MANAGED:
-    case WAPI_MODE_MASTER:
-    case WAPI_MODE_REPEAT:
-    case WAPI_MODE_SECOND:
-    case WAPI_MODE_MONITOR:
-      *wapi_mode = iw_mode;
-      return 0;
+      case WAPI_MODE_AUTO:
+      case WAPI_MODE_ADHOC:
+      case WAPI_MODE_MANAGED:
+      case WAPI_MODE_MASTER:
+      case WAPI_MODE_REPEAT:
+      case WAPI_MODE_SECOND:
+      case WAPI_MODE_MONITOR:
+        *wapi_mode = iw_mode;
+        return 0;
 
-    default:
-      WAPI_ERROR("ERROR: Unknown mode: %d\n", iw_mode);
-      return -EINVAL;
+      default:
+        WAPI_ERROR("ERROR: Unknown mode: %d\n", iw_mode);
+        return -EINVAL;
     }
 }
 
@@ -338,139 +338,140 @@ static int wapi_scan_event(FAR struct iw_event *event,
 
   switch (event->cmd)
     {
-    case SIOCGIWAP:
-      {
-        struct wapi_scan_info_s *temp;
-
-        /* Allocate a new cell. */
-
-        temp = malloc(sizeof(struct wapi_scan_info_s));
-        if (!temp)
-          {
-            WAPI_STRERROR("malloc()");
-            return -ENOMEM;
-          }
-
-        /* Reset it. */
-
-        bzero(temp, sizeof(struct wapi_scan_info_s));
-        temp->encode = 0xffff;
-
-        /* Save cell identifier. */
-
-        memcpy(&temp->ap, &event->u.ap_addr.sa_data,
-               sizeof(struct ether_addr));
-
-        /* Push it to the head of the list. */
-
-        temp->next = info;
-        list->head.scan = temp;
-
-        break;
-      }
-
-    case SIOCGIWFREQ:
-      {
-        info->has_freq = 1;
-
-        if (event->u.freq.e == 0)
-          {
-            /* Some drivers do not report frequency, but a channel.
-             * Try to map this to frequency by assuming they are using
-             * IEEE 802.11b/g.  But don't overwrite a previously parsed
-             * frequency if the driver sends both frequency and channel,
-             * since the driver may be sending an A-band channel that we
-             * don't handle here.
-             */
-
-            if (event->u.freq.m >= 1 && event->u.freq.m <= 13)
-              {
-                info->freq = 2407 + 5 * event->u.freq.m;
-              }
-            else if (event->u.freq.m == 14)
-              {
-                info->freq = 2484;
-              }
-            else if (event->u.freq.m >= 36 && event->u.freq.m <= 165)
-              {
-                info->freq = 5000 + 5 * event->u.freq.m;
-              }
-          }
-        else
-          {
-            info->freq = wapi_freq2float(&(event->u.freq));
-          }
-
-        break;
-      }
-
-    case SIOCGIWMODE:
-      {
-        int ret = wapi_parse_mode(event->u.mode, &info->mode);
-        if (ret >= 0)
-          {
-            info->has_mode = 1;
-            break;
-          }
-        else
-          {
-            return ret;
-          }
-      }
-
-    case SIOCGIWESSID:
-      {
-        info->has_essid = 1;
-        info->essid_flag = (event->u.data.flags) ? WAPI_ESSID_ON
-                                                 : WAPI_ESSID_OFF;
-        memset(info->essid, 0, (WAPI_ESSID_MAX_SIZE + 1));
-        if ((event->u.essid.pointer) && (event->u.essid.length))
-          {
-            memcpy(info->essid, event->u.essid.pointer,
-                   event->u.essid.length);
-          }
-
-        break;
-      }
-
-    case SIOCGIWRATE:
-
-      /* Scan may return a list of bitrates. As we have space for only a
-       * single bitrate, we only keep the largest one.
-       */
-
-      if (!info->has_bitrate || event->u.bitrate.value > info->bitrate)
+      case SIOCGIWAP:
         {
-          info->has_bitrate = 1;
-          info->bitrate = event->u.bitrate.value;
+          struct wapi_scan_info_s *temp;
+
+          /* Allocate a new cell. */
+
+          temp = malloc(sizeof(struct wapi_scan_info_s));
+          if (!temp)
+            {
+              WAPI_STRERROR("malloc()");
+              return -ENOMEM;
+            }
+
+          /* Reset it. */
+
+          bzero(temp, sizeof(struct wapi_scan_info_s));
+          temp->encode = 0xffff;
+
+          /* Save cell identifier. */
+
+          memcpy(&temp->ap, &event->u.ap_addr.sa_data,
+                 sizeof(struct ether_addr));
+
+          /* Push it to the head of the list. */
+
+          temp->next = info;
+          list->head.scan = temp;
+
+          break;
         }
 
-      break;
+      case SIOCGIWFREQ:
+        {
+          info->has_freq = 1;
 
-    case IWEVQUAL:
-      {
-        if (event->u.qual.updated & IW_QUAL_DBM)
+          if (event->u.freq.e == 0)
+            {
+              /* Some drivers do not report frequency, but a channel.
+               * Try to map this to frequency by assuming they are using
+               * IEEE 802.11b/g.  But don't overwrite a previously parsed
+               * frequency if the driver sends both frequency and channel,
+               * since the driver may be sending an A-band channel that we
+               * don't handle here.
+               */
+
+              if (event->u.freq.m >= 1 && event->u.freq.m <= 13)
+                {
+                  info->freq = 2407 + 5 * event->u.freq.m;
+                }
+              else if (event->u.freq.m == 14)
+                {
+                  info->freq = 2484;
+                }
+              else if (event->u.freq.m >= 36 && event->u.freq.m <= 165)
+                {
+                  info->freq = 5000 + 5 * event->u.freq.m;
+                }
+            }
+          else
+            {
+              info->freq = wapi_freq2float(&(event->u.freq));
+            }
+
+          break;
+        }
+
+      case SIOCGIWMODE:
+        {
+          int ret = wapi_parse_mode(event->u.mode, &info->mode);
+
+          if (ret >= 0)
+            {
+              info->has_mode = 1;
+              break;
+            }
+          else
+            {
+              return ret;
+            }
+        }
+
+      case SIOCGIWESSID:
+        {
+          info->has_essid = 1;
+          info->essid_flag = (event->u.data.flags) ? WAPI_ESSID_ON
+                                                   : WAPI_ESSID_OFF;
+          memset(info->essid, 0, (WAPI_ESSID_MAX_SIZE + 1));
+          if ((event->u.essid.pointer) && (event->u.essid.length))
+            {
+              memcpy(info->essid, event->u.essid.pointer,
+                     event->u.essid.length);
+            }
+
+          break;
+        }
+
+      case SIOCGIWRATE:
+
+        /* Scan may return a list of bitrates. As we have space for only a
+         * single bitrate, we only keep the largest one.
+         */
+
+        if (!info->has_bitrate || event->u.bitrate.value > info->bitrate)
           {
-            info->has_rssi = 1;
-            info->rssi = event->u.qual.level;
-
-            /* Report signal levels in dBm */
-
-            if (info->rssi >= 0x40)
-              {
-                info->rssi -= 0x100;
-              }
+            info->has_bitrate = 1;
+            info->bitrate = event->u.bitrate.value;
           }
 
         break;
-      }
 
-    case SIOCGIWENCODE:
-      {
-        info->has_encode = 1;
-        info->encode = event->u.data.flags;
-        break;
-      }
+      case IWEVQUAL:
+        {
+          if (event->u.qual.updated & IW_QUAL_DBM)
+            {
+              info->has_rssi = 1;
+              info->rssi = event->u.qual.level;
+
+              /* Report signal levels in dBm */
+
+              if (info->rssi >= 0x40)
+                {
+                  info->rssi -= 0x100;
+                }
+            }
+
+          break;
+        }
+
+      case SIOCGIWENCODE:
+        {
+          info->has_encode = 1;
+          info->encode = event->u.data.flags;
+          break;
+        }
     }
 
   return 0;
@@ -505,6 +506,7 @@ int wapi_get_freq(int sock, FAR const char *ifname, FAR double *freq,
   if (ret < 0)
     {
       int errcode = errno;
+
       WAPI_IOCTL_STRERROR(SIOCGIWFREQ, errcode);
       ret = -errcode;
     }
@@ -559,13 +561,13 @@ int wapi_set_freq(int sock, FAR const char *ifname, double freq,
 
   switch (flag)
     {
-    case WAPI_FREQ_AUTO:
-      wrq.u.freq.flags = IW_FREQ_AUTO;
-      break;
+      case WAPI_FREQ_AUTO:
+        wrq.u.freq.flags = IW_FREQ_AUTO;
+        break;
 
-    case WAPI_FREQ_FIXED:
-      wrq.u.freq.flags = IW_FREQ_FIXED;
-      break;
+      case WAPI_FREQ_FIXED:
+        wrq.u.freq.flags = IW_FREQ_FIXED;
+        break;
     }
 
   strlcpy(wrq.ifr_name, ifname, IFNAMSIZ);
@@ -573,6 +575,7 @@ int wapi_set_freq(int sock, FAR const char *ifname, double freq,
   if (ret < 0)
     {
       int errcode = errno;
+
       WAPI_IOCTL_STRERROR(SIOCSIWFREQ, errcode);
       ret = -errcode;
     }
@@ -639,6 +642,7 @@ int wapi_freq2chan(int sock, FAR const char *ifname, double freq,
   else
     {
       int errcode = errno;
+
       WAPI_IOCTL_STRERROR(SIOCGIWRANGE, errcode);
       ret = -errcode;
     }
@@ -701,6 +705,7 @@ int wapi_chan2freq(int sock, FAR const char *ifname, int chan,
   else
     {
       int errcode = errno;
+
       WAPI_IOCTL_STRERROR(SIOCGIWRANGE, errcode);
       ret = -errcode;
     }
@@ -741,6 +746,7 @@ int wapi_get_essid(int sock, FAR const char *ifname, FAR char *essid,
   if (ret < 0)
     {
       int errcode = errno;
+
       WAPI_IOCTL_STRERROR(SIOCGIWESSID, errcode);
       ret = -errcode;
     }
@@ -766,6 +772,7 @@ int wapi_set_essid(int sock, FAR const char *ifname, FAR const char *essid,
                    enum wapi_essid_flag_e flag)
 {
   char buf[WAPI_ESSID_MAX_SIZE + 1];
+
   struct iwreq wrq =
   {
   };
@@ -784,6 +791,7 @@ int wapi_set_essid(int sock, FAR const char *ifname, FAR const char *essid,
   if (ret < 0)
     {
       int errcode = errno;
+
       WAPI_IOCTL_STRERROR(SIOCSIWESSID, errcode);
       ret = -errcode;
     }
@@ -819,6 +827,7 @@ int wapi_get_mode(int sock, FAR const char *ifname,
   else
     {
       int errcode = errno;
+
       WAPI_IOCTL_STRERROR(SIOCGIWMODE, errcode);
       ret = -errcode;
     }
@@ -849,6 +858,7 @@ int wapi_set_mode(int sock, FAR const char *ifname, enum wapi_mode_e mode)
   if (ret < 0)
     {
       int errcode = errno;
+
       WAPI_IOCTL_STRERROR(SIOCSIWMODE, errcode);
       ret = -errcode;
     }
@@ -913,6 +923,7 @@ int wapi_get_ap(int sock, FAR const char *ifname, FAR struct ether_addr *ap)
   else
     {
       int errcode = errno;
+
       WAPI_IOCTL_STRERROR(SIOCGIWAP, errcode);
       ret = -errcode;
     }
@@ -947,6 +958,7 @@ int wapi_set_ap(int sock, FAR const char *ifname,
   if (ret < 0)
     {
       int errcode = errno;
+
       WAPI_IOCTL_STRERROR(SIOCSIWAP, errcode);
       ret = -errcode;
     }
@@ -994,6 +1006,7 @@ int wapi_get_bitrate(int sock, FAR const char *ifname,
   else
     {
       int errcode = errno;
+
       WAPI_IOCTL_STRERROR(SIOCGIWRATE, errcode);
       ret = -errcode;
     }
@@ -1026,6 +1039,7 @@ int wapi_set_bitrate(int sock, FAR const char *ifname, int bitrate,
   if (ret < 0)
     {
       int errcode = errno;
+
       WAPI_IOCTL_STRERROR(SIOCSIWRATE, errcode);
       ret = -errcode;
     }
@@ -1116,6 +1130,7 @@ int wapi_get_txpower(int sock, FAR const char *ifname, FAR int *power,
   else
     {
       int errcode = errno;
+
       WAPI_IOCTL_STRERROR(SIOCGIWTXPOW, errcode);
       ret = -errcode;
     }
@@ -1145,17 +1160,17 @@ int wapi_set_txpower(int sock, FAR const char *ifname, int power,
   wrq.u.txpower.value = power;
   switch (flag)
     {
-    case WAPI_TXPOWER_DBM:
-      wrq.u.txpower.flags = IW_TXPOW_DBM;
-      break;
+      case WAPI_TXPOWER_DBM:
+        wrq.u.txpower.flags = IW_TXPOW_DBM;
+        break;
 
-    case WAPI_TXPOWER_MWATT:
-      wrq.u.txpower.flags = IW_TXPOW_MWATT;
-      break;
+      case WAPI_TXPOWER_MWATT:
+        wrq.u.txpower.flags = IW_TXPOW_MWATT;
+        break;
 
-    case WAPI_TXPOWER_RELATIVE:
-      wrq.u.txpower.flags = IW_TXPOW_RELATIVE;
-      break;
+      case WAPI_TXPOWER_RELATIVE:
+        wrq.u.txpower.flags = IW_TXPOW_RELATIVE;
+        break;
     }
 
   /* Issue the set command. */
@@ -1165,6 +1180,7 @@ int wapi_set_txpower(int sock, FAR const char *ifname, int power,
   if (ret < 0)
     {
       int errcode = errno;
+
       WAPI_IOCTL_STRERROR(SIOCSIWTXPOW, errcode);
       ret = -errcode;
     }
@@ -1203,6 +1219,7 @@ int wapi_escan_channel_init(int sock, FAR const char *ifname,
                            uint8_t *channels, int num_channels)
 {
   struct iw_scan_req req;
+
   struct iwreq wrq =
   {
   };
@@ -1215,6 +1232,11 @@ int wapi_escan_channel_init(int sock, FAR const char *ifname,
 
   if (essid && (essid_len = strlen(essid)) > 0)
     {
+      if (essid_len > IW_ESSID_MAX_SIZE)
+        {
+          return -EINVAL;
+        }
+
       req.essid_len    = essid_len;
       memcpy(req.essid, essid, essid_len);
       wrq.u.data.flags = IW_SCAN_THIS_ESSID;
@@ -1240,6 +1262,7 @@ int wapi_escan_channel_init(int sock, FAR const char *ifname,
   if (ret < 0)
     {
       int errcode = errno;
+
       WAPI_IOCTL_STRERROR(SIOCSIWSCAN, errcode);
       ret = -errcode;
     }
@@ -1316,6 +1339,7 @@ int wapi_scan_stat(int sock, FAR const char *ifname)
         }
 
       int errcode = errno;
+
       WAPI_IOCTL_STRERROR(SIOCGIWSCAN, errcode);
       ret = -errcode;
     }
@@ -1343,6 +1367,7 @@ int wapi_scan_coll(int sock, FAR const char *ifname,
 {
   FAR char *buf;
   int buflen;
+
   struct iwreq wrq =
   {
   };
@@ -1394,6 +1419,7 @@ retry:
   if (ret < 0)
     {
       int errcode = errno;
+
       WAPI_IOCTL_STRERROR(SIOCGIWSCAN, errcode);
       free(buf);
       return -errcode;
@@ -1415,6 +1441,7 @@ retry:
           if (ret > 0)
             {
               int eventret = wapi_scan_event(&iwe, aps);
+
               if (eventret < 0)
                 {
                   ret = eventret;
@@ -1491,6 +1518,7 @@ int wapi_set_country(int sock, FAR const char *ifname,
   if (ret < 0)
     {
       int errcode = errno;
+
       WAPI_IOCTL_STRERROR(SIOCSIWCOUNTRY, errcode);
       ret = -errcode;
     }
@@ -1524,6 +1552,7 @@ int wapi_get_country(int sock, FAR const char *ifname,
   if (ret < 0)
     {
       int errcode = errno;
+
       WAPI_IOCTL_STRERROR(SIOCGIWSENS, errcode);
       ret = -errcode;
     }
@@ -1552,6 +1581,7 @@ int wapi_get_sensitivity(int sock, FAR const char *ifname, FAR int *sense)
   if (ret < 0)
     {
       int errcode = errno;
+
       WAPI_IOCTL_STRERROR(SIOCGIWSENS, errcode);
       ret = -errcode;
     }
@@ -1587,6 +1617,7 @@ int wapi_set_pta_prio(int sock, FAR const char *ifname,
   if (ret < 0)
     {
       int errcode = errno;
+
       WAPI_IOCTL_STRERROR(SIOCSIWPTAPRIO, errcode);
       ret = -errcode;
     }
@@ -1622,6 +1653,7 @@ int wapi_get_pta_prio(int sock, FAR const char *ifname,
   else
     {
       int errcode = errno;
+
       WAPI_IOCTL_STRERROR(SIOCGIWPTAPRIO, errcode);
       ret = -errcode;
     }
@@ -1656,6 +1688,7 @@ int wapi_set_pmksa(int sock, FAR const char *ifname,
   if (ret < 0)
     {
       int errcode = errno;
+
       WAPI_IOCTL_STRERROR(SIOCSIWPMKSA, errcode);
       ret = -errcode;
     }
@@ -1690,6 +1723,7 @@ int wapi_get_pmksa(int sock, FAR const char *ifname,
   if (ret < 0)
     {
       int errcode = errno;
+
       WAPI_IOCTL_STRERROR(SIOCGIWPMKSA, errcode);
       ret = -errcode;
     }
@@ -1721,6 +1755,7 @@ int wapi_extend_params(int sock, int cmd, FAR struct iwreq *wrq)
   if (ret < 0)
     {
       int errcode = errno;
+
       wlerr("extend ioctl(%d): %d", cmd, errcode);
       ret = -errcode;
     }

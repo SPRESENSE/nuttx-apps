@@ -28,8 +28,7 @@
 #include <nuttx/sched.h>
 
 #include <pthread.h>
-#include <setjmp.h>
-#include <stdarg.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -52,6 +51,15 @@
 #define TEST_DATA_SIZE 256
 #define TEST_PATTERN_1 0xAA
 #define TEST_PATTERN_2 0x55
+
+/* create_iob_chain() puts CHAIN_IOB_NBYTES bytes in each IOB of a chain */
+
+#define CHAIN_IOB_NBYTES 16
+
+/* Test 10 builds four chains of 3, 2, 3 and 1 IOBs */
+
+#define POINTER_FLAGS_NIOBS 9
+#define POINTER_FLAGS_NBYTES (POINTER_FLAGS_NIOBS * CHAIN_IOB_NBYTES)
 
 /****************************************************************************
  * Private Data
@@ -165,7 +173,7 @@ static void print_iob_queue(FAR struct iob_queue_s *queue, const char *label)
           if (IOB_FLAG_TEST(current, IOB_CHAIN_END))
             {
               chain_head = IOB_LINK_GET(current);
-              printf("  └─> End of chain (next chain at %p)\n",
+              printf("  -> End of chain (next chain at %p)\n",
                      chain_head);
               break;
             }
@@ -209,7 +217,7 @@ static FAR struct iob_s *create_iob_chain(int length, uint8_t pattern)
 {
   FAR struct iob_s *head = NULL;
   FAR struct iob_s *iob;
-  uint8_t data[16];
+  uint8_t data[CHAIN_IOB_NBYTES];
   int i;
 
   if (length <= 0)
@@ -387,7 +395,7 @@ static int test_iob_alloc_free(void)
   printf("iob_tryalloc success, iob=%p\n", iob1);
   count = iob_navail(false);
   printf("Available IOBs after tryalloc: %d\n", count);
-  DEBUGASSERT(count == initial_count - 1);
+  ASSERT(count == initial_count - 1);
 
   /* Test alloc */
 
@@ -402,20 +410,20 @@ static int test_iob_alloc_free(void)
   printf("iob_alloc success, iob=%p\n", iob2);
   count = iob_navail(false);
   printf("Available IOBs after alloc: %d\n", count);
-  DEBUGASSERT(count == initial_count - 2);
+  ASSERT(count == initial_count - 2);
 
   /* Test free single buffer */
 
   iob3 = iob_free(iob1);
-  DEBUGASSERT(iob3 == NULL);  /* Should be NULL since iob1 has no chain */
+  ASSERT(iob3 == NULL);  /* Should be NULL since iob1 has no chain */
   count = iob_navail(false);
   printf("Available IOBs after free: %d\n", count);
-  DEBUGASSERT(count == initial_count - 1);
+  ASSERT(count == initial_count - 1);
 
   iob_free(iob2);
   count = iob_navail(false);
   printf("Available IOBs after second free: %d\n", count);
-  DEBUGASSERT(count == initial_count);
+  ASSERT(count == initial_count);
 
   printf("Test 1 PASSED\n");
   return 0;
@@ -467,7 +475,7 @@ static int test_iob_copyin_copyout(void)
 
   printf("iob_copyin success, copied %d bytes\n", ret);
   printf("IOB packet length: %u\n", iob->io_pktlen);
-  DEBUGASSERT(iob->io_pktlen == TEST_DATA_SIZE);
+  ASSERT(iob->io_pktlen == TEST_DATA_SIZE);
 
   /* Test copyout */
 
@@ -525,7 +533,7 @@ static int test_iob_queue_operations(void)
   /* Initialize queue */
 
   IOB_QINIT(&queue);
-  DEBUGASSERT(IOB_QEMPTY(&queue));
+  ASSERT(IOB_QEMPTY(&queue));
   printf("Queue initialized\n");
 
   /* Allocate and prepare IOBs */
@@ -585,8 +593,8 @@ static int test_iob_queue_operations(void)
   size = iob_get_queue_size(&queue);
   count = iob_get_queue_entry_count(&queue);
   printf("Queue size: %u bytes, entry count: %u\n", size, count);
-  DEBUGASSERT(count == 3);
-  DEBUGASSERT(size == sizeof(data) * 3);
+  ASSERT(count == 3);
+  ASSERT(size == sizeof(data) * 3);
 
   /* Test peek_queue */
 
@@ -599,12 +607,12 @@ static int test_iob_queue_operations(void)
     }
 
   printf("Peeked queue, iob=%p (should be iob1=%p)\n", peeked, iob1);
-  DEBUGASSERT(peeked == iob1);
+  ASSERT(peeked == iob1);
 
   /* Queue should still have same size after peek */
 
   count = iob_get_queue_entry_count(&queue);
-  DEBUGASSERT(count == 3);
+  ASSERT(count == 3);
 
   /* Test remove_queue */
 
@@ -617,34 +625,34 @@ static int test_iob_queue_operations(void)
     }
 
   printf("Removed from queue, iob=%p\n", removed);
-  DEBUGASSERT(removed == iob1);
+  ASSERT(removed == iob1);
   iob_free_chain(removed);
 
   count = iob_get_queue_entry_count(&queue);
   printf("Queue entry count after removal: %u\n", count);
-  DEBUGASSERT(count == 2);
+  ASSERT(count == 2);
 
   /* Remove second element */
 
   removed = iob_remove_queue(&queue);
-  DEBUGASSERT(removed == iob2);
+  ASSERT(removed == iob2);
   iob_free_chain(removed);
 
   count = iob_get_queue_entry_count(&queue);
-  DEBUGASSERT(count == 1);
+  ASSERT(count == 1);
 
   /* Remove last element */
 
   removed = iob_remove_queue(&queue);
-  DEBUGASSERT(removed == iob3);
+  ASSERT(removed == iob3);
   iob_free_chain(removed);
 
   /* Queue should be empty now */
 
-  DEBUGASSERT(IOB_QEMPTY(&queue));
+  ASSERT(IOB_QEMPTY(&queue));
   count = iob_get_queue_entry_count(&queue);
   printf("Queue is empty, entry count: %u\n", count);
-  DEBUGASSERT(count == 0);
+  ASSERT(count == 0);
 
   printf("Test 3 PASSED\n");
   return 0;
@@ -716,7 +724,7 @@ static int test_iob_chain_operations(void)
 
   printf("After concat: io_pktlen=%u (expected %u)\n",
          iob1->io_pktlen, pktlen);
-  DEBUGASSERT(iob1->io_pktlen == pktlen);
+  ASSERT(iob1->io_pktlen == pktlen);
 
   chain_count = iob_count(iob1);
   printf("Chain count: %d\n", chain_count);
@@ -750,16 +758,16 @@ static int test_iob_chain_operations(void)
 
   printf("Testing trimhead (remove 32 bytes)...\n");
   result = iob_trimhead(iob1, 32);
-  DEBUGASSERT(result != NULL);
+  ASSERT(result != NULL);
   printf("After trimhead: io_pktlen=%u\n", result->io_pktlen);
-  DEBUGASSERT(result->io_pktlen == pktlen - 32);
+  ASSERT(result->io_pktlen == pktlen - 32);
 
   /* Test trimtail */
 
   printf("Testing trimtail (remove 32 bytes)...\n");
   result = iob_trimtail(result, 32);
   printf("After trimtail: io_pktlen=%u\n", result->io_pktlen);
-  DEBUGASSERT(result->io_pktlen == pktlen - 64);
+  ASSERT(result->io_pktlen == pktlen - 64);
 
   /* Clean up */
 
@@ -836,7 +844,7 @@ static int test_iob_clone(void)
   printf("Clone success\n");
   printf("Original io_pktlen=%u, Clone io_pktlen=%u\n",
          iob1->io_pktlen, iob2->io_pktlen);
-  DEBUGASSERT(iob1->io_pktlen == iob2->io_pktlen);
+  ASSERT(iob1->io_pktlen == iob2->io_pktlen);
 
   /* Verify cloned data */
 
@@ -880,6 +888,7 @@ static int test_iob_pack_contig(void)
 {
   FAR struct iob_s *iob;
   uint8_t data[100];
+  uint8_t verify[100];
   int i;
   int ret;
 
@@ -901,7 +910,13 @@ static int test_iob_pack_contig(void)
       data[i] = i & 0xff;
     }
 
-  iob_copyin(iob, data, sizeof(data), 0, false);
+  ret = iob_copyin(iob, data, sizeof(data), 0, false);
+  if (ret != sizeof(data))
+    {
+      printf("ERROR: iob_copyin failed, ret=%d\n", ret);
+      iob_free_chain(iob);
+      return -1;
+    }
 
   printf("Original io_pktlen=%u, io_offset=%u, io_len=%u\n",
          iob->io_pktlen, iob->io_offset, iob->io_len);
@@ -919,6 +934,18 @@ static int test_iob_pack_contig(void)
   printf("After pack: io_pktlen=%u, io_offset=%u, io_len=%u\n",
          iob->io_pktlen, iob->io_offset, iob->io_len);
 
+  /* Packing moves the data to the start of the buffers and keeps it */
+
+  memset(verify, 0, sizeof(verify));
+  if (iob->io_pktlen != sizeof(data) || iob->io_offset != 0 ||
+      iob_copyout(verify, iob, sizeof(verify), 0) != sizeof(verify) ||
+      memcmp(verify, data, sizeof(data)) != 0)
+    {
+      printf("ERROR: Wrong length, offset or data after iob_pack\n");
+      iob_free_chain(iob);
+      return -1;
+    }
+
   /* Test contig - ensure contiguous space */
 
   printf("Testing contig (50 bytes)...\n");
@@ -930,13 +957,36 @@ static int test_iob_pack_contig(void)
       return -1;
     }
 
+  /* The first 50 bytes are now in the head IOB, with the data unchanged */
+
+  memset(verify, 0, sizeof(verify));
+  if (iob->io_len < 50 || iob->io_pktlen != sizeof(data) ||
+      iob_copyout(verify, iob, sizeof(verify), 0) != sizeof(verify) ||
+      memcmp(verify, data, sizeof(data)) != 0)
+    {
+      printf("ERROR: Wrong length or data after iob_contig\n");
+      iob_free_chain(iob);
+      return -1;
+    }
+
   printf("Contig success\n");
 
-  /* Test reserve */
+  /* Test reserve: the headroom replaces the first 10 bytes of data */
 
   printf("Testing reserve (10 bytes headroom)...\n");
   iob_reserve(iob, 10);
-  printf("After reserve: io_offset=%u\n", iob->io_offset);
+  printf("After reserve: io_offset=%u, io_pktlen=%u\n",
+         iob->io_offset, iob->io_pktlen);
+
+  memset(verify, 0, sizeof(verify));
+  if (iob->io_offset != 10 || iob->io_pktlen != sizeof(data) - 10 ||
+      iob_copyout(verify, iob, sizeof(verify), 0) != sizeof(data) - 10 ||
+      memcmp(verify, &data[10], sizeof(data) - 10) != 0)
+    {
+      printf("ERROR: Wrong offset, length or data after iob_reserve\n");
+      iob_free_chain(iob);
+      return -1;
+    }
 
   /* Clean up */
 
@@ -993,7 +1043,7 @@ static int test_iob_update_pktlen(void)
     }
 
   printf("After expand: io_pktlen=%u\n", iob->io_pktlen);
-  DEBUGASSERT(iob->io_pktlen == 150);
+  ASSERT(iob->io_pktlen == 150);
 
   /* Test shrinking packet length */
 
@@ -1007,7 +1057,7 @@ static int test_iob_update_pktlen(void)
     }
 
   printf("After shrink: io_pktlen=%u\n", iob->io_pktlen);
-  DEBUGASSERT(iob->io_pktlen == 50);
+  ASSERT(iob->io_pktlen == 50);
 
   /* Clean up */
 
@@ -1075,12 +1125,12 @@ static int test_iob_queue_concat(void)
   iob_add_queue(iob2, &queue1);
   count1 = iob_get_queue_entry_count(&queue1);
   printf("Queue1 entry count: %u\n", count1);
-  DEBUGASSERT(count1 == 2);
+  ASSERT(count1 == 2);
 
   iob_add_queue(iob3, &queue2);
   count2 = iob_get_queue_entry_count(&queue2);
   printf("Queue2 entry count: %u\n", count2);
-  DEBUGASSERT(count2 == 1);
+  ASSERT(count2 == 1);
 
   /* Test concat_queue */
 
@@ -1089,215 +1139,19 @@ static int test_iob_queue_concat(void)
 
   total_count = iob_get_queue_entry_count(&queue1);
   printf("After concat, queue1 entry count: %u\n", total_count);
-  DEBUGASSERT(total_count == 3);
+  ASSERT(total_count == 3);
 
   /* Queue2 should be empty */
 
   count2 = iob_get_queue_entry_count(&queue2);
   printf("After concat, queue2 entry count: %u\n", count2);
-  DEBUGASSERT(count2 == 0);
-  DEBUGASSERT(IOB_QEMPTY(&queue2));
+  ASSERT(count2 == 0);
+  ASSERT(IOB_QEMPTY(&queue2));
 
   /* Clean up */
 
   iob_free_queue(&queue1);
   printf("Test 8 PASSED\n");
-  return 0;
-}
-
-/****************************************************************************
- * Name: count_chain_iobs
- *
- * Description:
- *   Count the number of IOBs belonging to a single chain, walking up to and
- *   including the IOB that carries the IOB_CHAIN_END flag.  A correct chain
- *   is always terminated by IOB_CHAIN_END; if the flag has been lost the
- *   walk falls back to the raw end of the singly linked list.
- *
- ****************************************************************************/
-
-static int count_chain_iobs(FAR struct iob_s *chain)
-{
-  FAR struct iob_s *iob = chain;
-  int count = 0;
-
-  while (iob != NULL)
-    {
-      count++;
-
-      if (IOB_FLAG_TEST(iob, IOB_CHAIN_END))
-        {
-          break;
-        }
-
-      iob = IOB_LINK_GET(iob);
-    }
-
-  return count;
-}
-
-/****************************************************************************
- * Name: test_iob_queue_extend_tail
- *
- * Description:
- *   Regression test for 69c67a58493 ("mm/iob: fix stale qh_tail corrupting
- *   enqueued multi-IOB chains").
- *
- *   iob_add_queue()/iob_concat_queue() used to link a newly enqueued chain
- *   directly onto iobq->qh_tail.  But a chain may be extended (e.g. via
- *   iob_copyin(), as the UDP/TCP read-ahead buffering path does) AFTER it
- *   has been enqueued: iob_copyin() carries the IOB_CHAIN_END flag onto the
- *   freshly allocated last IOB while qh_tail still points at the original,
- *   now mid-chain, IOB.  Linking the next chain onto that stale tail
- *   overwrote the extended chain's internal io_flink, truncating it and
- *   planting a false chain boundary.
- *
- *   Reproduction sequence:
- *     1. Enqueue a small single-IOB chain (chain1).  qh_tail -> chain1.
- *     2. iob_copyin() enough data into chain1 to force allocation of a
- *        second IOB.  IOB_CHAIN_END moves to the new tail, but qh_tail is
- *        unchanged (still the original IOB).
- *     3. Enqueue a second chain (chain2).
- *
- *   With the bug, step 3 overwrites chain1's internal link: chain1 is
- *   truncated to a single IOB and the queue byte/entry accounting is
- *   corrupted.  After the fix the queue holds exactly two chains with all
- *   bytes and both of chain1's IOBs intact.
- *
- ****************************************************************************/
-
-static int test_iob_queue_extend_tail(void)
-{
-  struct iob_queue_s queue;
-  FAR struct iob_s *chain1;
-  FAR struct iob_s *chain2;
-  FAR struct iob_s *removed;
-  unsigned int bufsize;
-  unsigned int biglen;
-  unsigned int chain1_pktlen;
-  unsigned int chain2_pktlen;
-  int ret;
-
-  printf("\n=== Test 12: IOB Queue Extend Enqueued Tail Chain ===\n");
-
-  IOB_QINIT(&queue);
-
-  /* chain1: a single IOB carrying a few bytes. */
-
-  chain1 = iob_alloc(false);
-  if (chain1 == NULL)
-    {
-      printf("ERROR: Failed to allocate chain1\n");
-      return -1;
-    }
-
-  bufsize = IOB_BUFSIZE(chain1);
-
-  iob_copyin(chain1, (FAR const uint8_t *)"hello", 5, 0, false);
-
-  /* Enqueue chain1 while it is still a single IOB.  qh_tail now points at
-   * this IOB and it carries the IOB_CHAIN_END flag.
-   */
-
-  iob_add_queue(chain1, &queue);
-  DEBUGASSERT(iob_get_queue_entry_count(&queue) == 1);
-
-  /* Extend chain1 past a single IOB's capacity so iob_copyin() must
-   * allocate a second IOB, moving IOB_CHAIN_END to it and leaving qh_tail
-   * stale.  Append after the existing "hello" (offset 5).
-   */
-
-  biglen = bufsize + (bufsize / 2) + 1;
-  memset(g_buffer1, 0xa5, biglen);
-
-  ret = iob_copyin(chain1, g_buffer1, biglen, 5, false);
-  if (ret != (int)biglen)
-    {
-      printf("ERROR: iob_copyin extend failed, ret=%d\n", ret);
-      iob_free_queue(&queue);
-      return -1;
-    }
-
-  chain1_pktlen = chain1->io_pktlen;
-  DEBUGASSERT(chain1_pktlen == 5 + biglen);
-
-  /* chain1 must now span more than one IOB. */
-
-  if (count_chain_iobs(chain1) < 2)
-    {
-      printf("ERROR: chain1 did not extend to a second IOB\n");
-      iob_free_queue(&queue);
-      return -1;
-    }
-
-  /* chain2: another independent single-IOB chain. */
-
-  chain2 = iob_alloc(false);
-  if (chain2 == NULL)
-    {
-      printf("ERROR: Failed to allocate chain2\n");
-      iob_free_queue(&queue);
-      return -1;
-    }
-
-  iob_copyin(chain2, (FAR const uint8_t *)"world", 5, 0, false);
-  chain2_pktlen = chain2->io_pktlen;
-
-  /* The operation that used to corrupt the extended tail chain. */
-
-  iob_add_queue(chain2, &queue);
-
-  /* The queue must now report exactly two chains, and the total buffered
-   * bytes must equal the sum of both chains' packet lengths: nothing was
-   * lost to truncation.  Both helpers traverse the queue via IOB_CHAIN_END,
-   * so a corrupted boundary shows up here.
-   */
-
-  if (iob_get_queue_entry_count(&queue) != 2)
-    {
-      printf("ERROR: expected 2 queue entries, got %u\n",
-             iob_get_queue_entry_count(&queue));
-      iob_free_queue(&queue);
-      return -1;
-    }
-
-  if (iob_get_queue_size(&queue) != chain1_pktlen + chain2_pktlen)
-    {
-      printf("ERROR: queue size %u != expected %u (chain truncated)\n",
-             iob_get_queue_size(&queue), chain1_pktlen + chain2_pktlen);
-      iob_free_queue(&queue);
-      return -1;
-    }
-
-  /* Dequeue the first chain and confirm it still contains all of its IOBs
-   * and bytes (i.e. it was not truncated at the stale tail).
-   */
-
-  removed = iob_remove_queue(&queue);
-  if (removed != chain1 || count_chain_iobs(removed) < 2 ||
-      removed->io_pktlen != chain1_pktlen)
-    {
-      printf("ERROR: chain1 corrupted after dequeue\n");
-      iob_free_chain(removed);
-      iob_free_queue(&queue);
-      return -1;
-    }
-
-  iob_free_chain(removed);
-
-  removed = iob_remove_queue(&queue);
-  if (removed != chain2 || removed->io_pktlen != chain2_pktlen)
-    {
-      printf("ERROR: chain2 corrupted after dequeue\n");
-      iob_free_chain(removed);
-      iob_free_queue(&queue);
-      return -1;
-    }
-
-  iob_free_chain(removed);
-
-  DEBUGASSERT(IOB_QEMPTY(&queue));
-  printf("Test 12 PASSED\n");
   return 0;
 }
 
@@ -1327,10 +1181,17 @@ static int test_iob_tailroom(void)
       return -1;
     }
 
-  /* Check initial tailroom */
+  /* Check initial tailroom: all of the buffer after io_offset */
 
   tailroom = iob_tailroom(iob);
   printf("Initial tailroom: %u bytes\n", tailroom);
+  if (tailroom != IOB_BUFSIZE(iob) - iob->io_offset)
+    {
+      printf("ERROR: Initial tailroom %u, expected %u\n",
+             tailroom, IOB_BUFSIZE(iob) - iob->io_offset);
+      iob_free_chain(iob);
+      return -1;
+    }
 
   /* Add some data */
 
@@ -1339,13 +1200,27 @@ static int test_iob_tailroom(void)
       data[i] = i & 0xff;
     }
 
-  iob_copyin(iob, data, sizeof(data), 0, false);
+  if (iob_copyin(iob, data, sizeof(data), 0, false) != sizeof(data))
+    {
+      printf("ERROR: iob_copyin failed\n");
+      iob_free_chain(iob);
+      return -1;
+    }
 
   /* Check tailroom after adding data */
 
   tailroom = iob_tailroom(iob);
   printf("Tailroom after adding %zu bytes: %u bytes\n",
          sizeof(data), tailroom);
+
+  if (IOB_BUFSIZE(iob) >= sizeof(data) + iob->io_offset &&
+      tailroom != IOB_BUFSIZE(iob) - iob->io_offset - sizeof(data))
+    {
+      printf("ERROR: Tailroom %u, expected %zu\n", tailroom,
+             IOB_BUFSIZE(iob) - iob->io_offset - sizeof(data));
+      iob_free_chain(iob);
+      return -1;
+    }
 
   /* Clean up */
 
@@ -1371,8 +1246,25 @@ static int test_iob_pointer_flags(void)
   FAR struct iob_s *chain3;
   FAR struct iob_s *chain4;
   FAR struct iob_s *removed;
+  unsigned int count;
+  unsigned int size;
+  int navail;
 
   printf("\n=== Test 10: IOB Pointer Low-Bit Flags (Enhanced) ===\n");
+
+  /* The chains below need POINTER_FLAGS_NIOBS free IOBs at the same time.
+   * Smaller pools (sim:nsh has 8) cannot run this test, which is not a
+   * failure of the IOB code.
+   */
+
+  navail = iob_navail(false);
+  if (navail < POINTER_FLAGS_NIOBS)
+    {
+      printf("Test 10 SKIPPED: needs %d free IOBs, %d available\n",
+             POINTER_FLAGS_NIOBS, navail);
+      return 0;
+    }
+
   printf("This test verifies the key feature of commit 9a4364d3ce5b2fd:\n");
   printf("Using pointer low-bit flags for queue management\n");
   printf("Testing with multi-IOB chains to fully validate the design\n\n");
@@ -1424,7 +1316,7 @@ static int test_iob_pointer_flags(void)
       return -1;
     }
 
-  printf("✓ Created 4 chains: 3, 2, 3, 1 IOBs each (total 9 IOBs)\n\n");
+  printf("Created 4 chains: 3, 2, 3, 1 IOBs each (total 9 IOBs)\n\n");
 
   /* Print initial chains before adding to queue */
 
@@ -1460,9 +1352,17 @@ static int test_iob_pointer_flags(void)
   /* Verify queue statistics */
 
   printf("\n--- Verifying queue statistics ---\n");
-  printf("Queue entry count: %u (expected 4)\n",
-         iob_get_queue_entry_count(&queue));
-  printf("Queue size: %u bytes\n", iob_get_queue_size(&queue));
+  count = iob_get_queue_entry_count(&queue);
+  size = iob_get_queue_size(&queue);
+  printf("Queue entry count: %u (expected 4)\n", count);
+  printf("Queue size: %u bytes (expected %d)\n", size,
+         POINTER_FLAGS_NBYTES);
+
+  if (count != 4 || size != POINTER_FLAGS_NBYTES)
+    {
+      printf("ERROR: Wrong queue entry count or size\n");
+      goto cleanup;
+    }
 
   /* Remove chains one by one and verify */
 
@@ -1472,10 +1372,11 @@ static int test_iob_pointer_flags(void)
   if (removed == NULL || removed != chain1)
     {
       printf("ERROR: Expected to remove chain1, got %p\n", removed);
+      iob_free_chain(removed);
       goto cleanup;
     }
 
-  printf("✓ Removed chain1 (3 IOBs)\n");
+  printf("Removed chain1 (3 IOBs)\n");
   print_iob_queue(&queue, "Queue after removing chain1");
   iob_free_chain(removed);
 
@@ -1483,10 +1384,11 @@ static int test_iob_pointer_flags(void)
   if (removed == NULL || removed != chain2)
     {
       printf("ERROR: Expected to remove chain2, got %p\n", removed);
+      iob_free_chain(removed);
       goto cleanup;
     }
 
-  printf("✓ Removed chain2 (2 IOBs)\n");
+  printf("Removed chain2 (2 IOBs)\n");
   print_iob_queue(&queue, "Queue after removing chain2");
   iob_free_chain(removed);
 
@@ -1494,10 +1396,11 @@ static int test_iob_pointer_flags(void)
   if (removed == NULL || removed != chain3)
     {
       printf("ERROR: Expected to remove chain3, got %p\n", removed);
+      iob_free_chain(removed);
       goto cleanup;
     }
 
-  printf("✓ Removed chain3 (3 IOBs)\n");
+  printf("Removed chain3 (3 IOBs)\n");
   print_iob_queue(&queue, "Queue after removing chain3");
   iob_free_chain(removed);
 
@@ -1505,10 +1408,11 @@ static int test_iob_pointer_flags(void)
   if (removed == NULL || removed != chain4)
     {
       printf("ERROR: Expected to remove chain4, got %p\n", removed);
+      iob_free_chain(removed);
       goto cleanup;
     }
 
-  printf("✓ Removed chain4 (1 IOB)\n");
+  printf("Removed chain4 (1 IOB)\n");
   print_iob_queue(&queue, "Queue after removing all chains");
   iob_free_chain(removed);
 
@@ -1520,7 +1424,7 @@ static int test_iob_pointer_flags(void)
       return -1;
     }
 
-  printf("\n✓ Queue is empty\n");
+  printf("\nQueue is empty\n");
 
   printf("\nTest 10 PASSED\n");
   return 0;
@@ -1782,9 +1686,269 @@ static int test_iob_thread(void)
           failed_count[0], success_count[0]);
   printf("throttled thread 1 statistic failed_count %d success_count %d\n",
           failed_count[1], success_count[1]);
-  DEBUGASSERT(failed_count[0] == 0 && failed_count[1] == 0);
+  ASSERT(failed_count[0] == 0 && failed_count[1] == 0);
 
   printf("Original IOB Test PASSED\n");
+  return 0;
+}
+
+/****************************************************************************
+ * Name: count_chain_iobs
+ *
+ * Description:
+ *   Count the number of IOBs belonging to a single chain, walking up to and
+ *   including the IOB that carries the IOB_CHAIN_END flag.  A correct chain
+ *   is always terminated by IOB_CHAIN_END; if the flag has been lost the
+ *   walk falls back to the raw end of the singly linked list.
+ *
+ ****************************************************************************/
+
+static int count_chain_iobs(FAR struct iob_s *chain)
+{
+  FAR struct iob_s *iob = chain;
+  int count = 0;
+
+  while (iob != NULL)
+    {
+      count++;
+
+      if (IOB_FLAG_TEST(iob, IOB_CHAIN_END))
+        {
+          break;
+        }
+
+      iob = IOB_LINK_GET(iob);
+    }
+
+  return count;
+}
+
+/****************************************************************************
+ * Name: extend_tail_case
+ *
+ * Description:
+ *   One case of test_iob_queue_extend_tail(): enqueue chain1, extend it
+ *   past one IOB with iob_copyin(), then link chain2 behind it, either with
+ *   iob_add_queue() or by iob_concat_queue() of a second queue.
+ *
+ ****************************************************************************/
+
+static int extend_tail_case(bool concat)
+{
+  struct iob_queue_s queue;
+  struct iob_queue_s queue2;
+  FAR struct iob_s *chain1;
+  FAR struct iob_s *chain2;
+  FAR struct iob_s *removed;
+  unsigned int bufsize;
+  unsigned int biglen;
+  unsigned int chain1_pktlen;
+  unsigned int chain2_pktlen;
+  unsigned int i;
+  int navail;
+  int ret;
+
+  printf("Linking chain2 with %s\n",
+         concat ? "iob_concat_queue()" : "iob_add_queue()");
+
+  navail = iob_navail(false);
+  IOB_QINIT(&queue);
+  IOB_QINIT(&queue2);
+
+  /* chain1: a single IOB carrying a few bytes. */
+
+  chain1 = iob_alloc(false);
+  if (chain1 == NULL)
+    {
+      printf("ERROR: Failed to allocate chain1\n");
+      return -1;
+    }
+
+  bufsize = IOB_BUFSIZE(chain1);
+
+  iob_copyin(chain1, (FAR const uint8_t *)"hello", 5, 0, false);
+
+  /* Enqueue chain1 while it is still a single IOB.  qh_tail now points at
+   * this IOB and it carries the IOB_CHAIN_END flag.
+   */
+
+  iob_add_queue(chain1, &queue);
+  ASSERT(iob_get_queue_entry_count(&queue) == 1);
+
+  /* Extend chain1 past a single IOB's capacity so iob_copyin() must
+   * allocate a second IOB, moving IOB_CHAIN_END to it and leaving qh_tail
+   * stale.  Append after the existing "hello" (offset 5).
+   */
+
+  biglen = bufsize + (bufsize / 2) + 1;
+  memset(g_buffer1, 0xa5, biglen);
+
+  ret = iob_copyin(chain1, g_buffer1, biglen, 5, false);
+  if (ret != (int)biglen)
+    {
+      printf("ERROR: iob_copyin extend failed, ret=%d\n", ret);
+      iob_free_queue(&queue);
+      return -1;
+    }
+
+  chain1_pktlen = chain1->io_pktlen;
+  ASSERT(chain1_pktlen == 5 + biglen);
+
+  /* chain1 must now span more than one IOB. */
+
+  if (count_chain_iobs(chain1) < 2)
+    {
+      printf("ERROR: chain1 did not extend to a second IOB\n");
+      iob_free_queue(&queue);
+      return -1;
+    }
+
+  /* chain2: another independent single-IOB chain. */
+
+  chain2 = iob_alloc(false);
+  if (chain2 == NULL)
+    {
+      printf("ERROR: Failed to allocate chain2\n");
+      iob_free_queue(&queue);
+      return -1;
+    }
+
+  iob_copyin(chain2, (FAR const uint8_t *)"world", 5, 0, false);
+  chain2_pktlen = chain2->io_pktlen;
+
+  /* The operation that used to corrupt the extended tail chain. */
+
+  if (concat)
+    {
+      iob_add_queue(chain2, &queue2);
+      iob_concat_queue(&queue, &queue2);
+      ASSERT(IOB_QEMPTY(&queue2));
+    }
+  else
+    {
+      iob_add_queue(chain2, &queue);
+    }
+
+  /* With the bug, linking chain2 overwrote the io_flink of chain1's head
+   * and lost chain1's second IOB.  The entry count and the queue size
+   * cannot show that: the head still carries IOB_CHAIN_END and the
+   * io_pktlen of the whole chain.  What shows it is the content of
+   * chain1 after the dequeue, and the lost IOB, which is never freed.
+   */
+
+  if (iob_get_queue_entry_count(&queue) != 2 ||
+      iob_get_queue_size(&queue) != chain1_pktlen + chain2_pktlen)
+    {
+      printf("ERROR: queue has %u entries and %u bytes, expected 2 and "
+             "%u\n", iob_get_queue_entry_count(&queue),
+             iob_get_queue_size(&queue), chain1_pktlen + chain2_pktlen);
+      iob_free_queue(&queue);
+      return -1;
+    }
+
+  /* Dequeue the first chain and confirm it still contains all of its IOBs
+   * and bytes: "hello" followed by the 0xa5 pattern.
+   */
+
+  removed = iob_remove_queue(&queue);
+  if (removed != chain1 || count_chain_iobs(removed) < 2 ||
+      removed->io_pktlen != chain1_pktlen)
+    {
+      printf("ERROR: chain1 corrupted after dequeue\n");
+      iob_free_chain(removed);
+      iob_free_queue(&queue);
+      return -1;
+    }
+
+  memset(g_buffer2, 0, chain1_pktlen);
+  ret = iob_copyout(g_buffer2, removed, chain1_pktlen, 0);
+  if (ret != (int)chain1_pktlen || memcmp(g_buffer2, "hello", 5) != 0)
+    {
+      printf("ERROR: chain1 data lost, copied out %d of %u bytes\n",
+             ret, chain1_pktlen);
+      iob_free_chain(removed);
+      iob_free_queue(&queue);
+      return -1;
+    }
+
+  for (i = 5; i < chain1_pktlen; i++)
+    {
+      if (g_buffer2[i] != 0xa5)
+        {
+          printf("ERROR: chain1 data wrong at offset %u\n", i);
+          iob_free_chain(removed);
+          iob_free_queue(&queue);
+          return -1;
+        }
+    }
+
+  iob_free_chain(removed);
+
+  removed = iob_remove_queue(&queue);
+  if (removed != chain2 || removed->io_pktlen != chain2_pktlen)
+    {
+      printf("ERROR: chain2 corrupted after dequeue\n");
+      iob_free_chain(removed);
+      iob_free_queue(&queue);
+      return -1;
+    }
+
+  iob_free_chain(removed);
+  ASSERT(IOB_QEMPTY(&queue));
+
+  /* Every IOB went back to the pool */
+
+  if (iob_navail(false) != navail)
+    {
+      printf("ERROR: %d IOBs available after the test, %d before\n",
+             iob_navail(false), navail);
+      return -1;
+    }
+
+  return 0;
+}
+
+/****************************************************************************
+ * Name: test_iob_queue_extend_tail
+ *
+ * Description:
+ *   Regression test for 69c67a58493 ("mm/iob: fix stale qh_tail corrupting
+ *   enqueued multi-IOB chains").
+ *
+ *   iob_add_queue()/iob_concat_queue() used to link a newly enqueued chain
+ *   directly onto iobq->qh_tail.  But a chain may be extended (e.g. via
+ *   iob_copyin(), as the UDP/TCP read-ahead buffering path does) AFTER it
+ *   has been enqueued: iob_copyin() carries the IOB_CHAIN_END flag onto the
+ *   freshly allocated last IOB while qh_tail still points at the original,
+ *   now mid-chain, IOB.  Linking the next chain onto that stale tail
+ *   overwrote the extended chain's internal io_flink, truncating it and
+ *   planting a false chain boundary.
+ *
+ *   Reproduction sequence:
+ *     1. Enqueue a small single-IOB chain (chain1).  qh_tail -> chain1.
+ *     2. iob_copyin() enough data into chain1 to force allocation of a
+ *        second IOB.  IOB_CHAIN_END moves to the new tail, but qh_tail is
+ *        unchanged (still the original IOB).
+ *     3. Link a second chain (chain2) behind it, with iob_add_queue() and,
+ *        in a second case, with iob_concat_queue().
+ *
+ *   With the bug, step 3 overwrites chain1's internal link: chain1 is
+ *   truncated to a single IOB, and its second IOB is lost.  After the fix
+ *   chain1 comes out of the queue with all of its IOBs and data, and every
+ *   IOB returns to the pool.
+ *
+ ****************************************************************************/
+
+static int test_iob_queue_extend_tail(void)
+{
+  printf("\n=== Test 12: IOB Queue Extend Enqueued Tail Chain ===\n");
+
+  if (extend_tail_case(false) < 0 || extend_tail_case(true) < 0)
+    {
+      return -1;
+    }
+
+  printf("Test 12 PASSED\n");
   return 0;
 }
 

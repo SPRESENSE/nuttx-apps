@@ -28,6 +28,7 @@
 
 #include <assert.h>
 #include <errno.h>
+#include <fcntl.h>
 #ifndef CONFIG_DISABLE_PTHREAD
 #include <pthread.h>
 #endif
@@ -41,6 +42,7 @@
 #include <unistd.h>
 
 #include <nuttx/clock.h>
+#include <nuttx/irq.h>
 #include <nuttx/wqueue.h>
 
 #include "ostest.h"
@@ -58,6 +60,15 @@
 #define MULTI_QUEUE_LOOPS       4
 #define MULTI_WORK_PER_QUEUE    8
 #define CUSTOM_PRIORITY         100
+
+#if defined(CONFIG_BUILD_FLAT) && defined(CONFIG_HRTIMER)
+#  define CSECTION_LOOPS        2000
+#  ifdef CONFIG_SMP
+#    define CSECTION_THREADS    (2 * CONFIG_SMP_NCPUS)
+#  else
+#    define CSECTION_THREADS    2
+#  endif
+#endif
 
 /****************************************************************************
  * Private Types
@@ -567,6 +578,16 @@ struct parallel_cancel_s
   sem_t finished;
 };
 
+#if defined(CONFIG_BUILD_FLAT) && defined(CONFIG_HRTIMER)
+struct csection_s
+{
+  FAR struct kwork_wqueue_s *wqueue;
+  struct work_s delayed;
+  struct work_s immediate;
+  bool incsection;
+};
+#endif
+
 static void requeue_worker(FAR void *arg)
 {
   FAR struct requeue_s *requeue = arg;
@@ -794,6 +815,45 @@ static void periodic_test(FAR struct kwork_wqueue_s *wqueue)
   ASSERT(sem_destroy(&periodic.done) == OK);
   printf("wqueue_test: periodic calls = %d, expect = 3\n",
          periodic.calls);
+}
+
+static void timeleft_test(FAR struct kwork_wqueue_s *wqueue)
+{
+  struct sync_cancel_s busy;
+  struct work_s block;
+  struct work_s work;
+  clock_t left;
+
+  printf("wqueue_test: time left\n");
+  memset(&block, 0, sizeof(block));
+  memset(&work, 0, sizeof(work));
+  ASSERT(sem_init(&busy.started, 0, 0) == OK);
+  ASSERT(sem_init(&busy.finished, 0, 0) == OK);
+
+  /* A work that has not expired yet */
+
+  ASSERT(work_queue_wq(wqueue, &work, empty_worker, NULL,
+                       MSEC2TICK(500)) == OK);
+  left = work_timeleft(&work);
+  ASSERT(left > 0 && left <= MSEC2TICK(500) + 1);
+  ASSERT(work_cancel_wq(wqueue, &work) == OK);
+
+  /* Keep the only worker busy, so that an expired work cannot run yet */
+
+  ASSERT(work_queue_wq(wqueue, &block, sync_worker, &busy, 0) == OK);
+  ASSERT(wait_sem(&busy.started) == OK);
+  ASSERT(work_queue_wq(wqueue, &work, empty_worker, NULL, 1) == OK);
+  usleep(SLEEP_TIME / 2);
+  left = work_timeleft(&work);
+  printf("wqueue_test: time left of an expired work = %lld, expect = 0\n",
+         (long long)left);
+  ASSERT(left == 0);
+
+  ASSERT(wait_sem(&busy.finished) == OK);
+  usleep(SLEEP_TIME);
+  ASSERT(work_available(&work));
+  ASSERT(sem_destroy(&busy.started) == OK);
+  ASSERT(sem_destroy(&busy.finished) == OK);
 }
 
 static void pending_replace_test(FAR struct kwork_wqueue_s *wqueue)
@@ -1122,6 +1182,299 @@ static void teardown_test(void)
   printf("wqueue_test: teardown done\n");
 }
 
+#if defined(CONFIG_BUILD_FLAT) && defined(CONFIG_HRTIMER)
+static FAR void *csection_thread(FAR void *arg)
+{
+  FAR struct csection_s *test = arg;
+  irqstate_t flags = 0;
+  int i;
+
+  for (i = 0; i < CSECTION_LOOPS; i++)
+    {
+      if (test->incsection)
+        {
+          flags = enter_critical_section();
+        }
+
+      /* A new earliest delayed work starts the queue timer, its cancel
+       * stops or moves the timer, and immediate work wakes a worker.
+       */
+
+      ASSERT(work_queue_wq(test->wqueue, &test->delayed, empty_worker,
+                           NULL, 1 + (i % 3)) == OK);
+      ASSERT(work_queue_wq(test->wqueue, &test->immediate, empty_worker,
+                           NULL, 0) == OK);
+      work_cancel_wq(test->wqueue, &test->delayed);
+
+      if (test->incsection)
+        {
+          leave_critical_section(flags);
+        }
+    }
+
+  work_cancel_sync_wq(test->wqueue, &test->delayed);
+  work_cancel_sync_wq(test->wqueue, &test->immediate);
+  return NULL;
+}
+
+static void csection_test(void)
+{
+  struct csection_s test[CSECTION_THREADS];
+  pthread_t thread[CSECTION_THREADS];
+  FAR struct kwork_wqueue_s *wqueue;
+  int i;
+
+  /* Half of the threads queue and cancel work in the critical section,
+   * the other half do the same outside it.  If the two lock orders stop
+   * the CPUs, ostest hangs here: no ASSERT reports it.
+   */
+
+  printf("wqueue_test: critical section\n");
+  wqueue = work_queue_create("test", CUSTOM_PRIORITY, NULL, STACKSIZE, 2);
+  ASSERT(wqueue != NULL);
+
+  memset(test, 0, sizeof(test));
+  for (i = 0; i < CSECTION_THREADS; i++)
+    {
+      test[i].wqueue = wqueue;
+      test[i].incsection = (i & 1) != 0;
+      ASSERT(pthread_create(&thread[i], NULL, csection_thread,
+                            &test[i]) == OK);
+    }
+
+  for (i = 0; i < CSECTION_THREADS; i++)
+    {
+      ASSERT(pthread_join(thread[i], NULL) == OK);
+      ASSERT(work_available(&test[i].delayed));
+      ASSERT(work_available(&test[i].immediate));
+    }
+
+  ASSERT(work_queue_free(wqueue) == OK);
+  printf("wqueue_test: critical section done\n");
+}
+#endif
+
+struct run_work_s
+{
+  sem_t   done;
+  int     fd;
+  pid_t   pid;
+  ssize_t nwritten;
+};
+
+struct run_thread_s
+{
+  FAR struct kwork_wqueue_s *wqueue;
+  pthread_t                  thread;
+  sem_t                      done;
+  useconds_t                 delay;
+  int                        ret;
+};
+
+static void run_worker(FAR void *arg)
+{
+  FAR struct run_work_s *rwork = arg;
+
+  rwork->pid = getpid();
+  rwork->nwritten = write(rwork->fd, "x", 1);
+  sem_post(&rwork->done);
+}
+
+static FAR void *run_thread(FAR void *arg)
+{
+  FAR struct run_thread_s *rthread = arg;
+
+  if (rthread->delay > 0)
+    {
+      usleep(rthread->delay);
+    }
+
+  rthread->ret = work_queue_run(rthread->wqueue);
+  sem_post(&rthread->done);
+  return NULL;
+}
+
+static void run_thread_start(FAR struct run_thread_s *rthread,
+                             FAR struct kwork_wqueue_s *wqueue,
+                             useconds_t delay)
+{
+  struct sched_param param;
+  pthread_attr_t attr;
+
+  rthread->wqueue = wqueue;
+  rthread->delay = delay;
+  rthread->ret = -EIO;
+  ASSERT(sem_init(&rthread->done, 0, 0) == OK);
+  ASSERT(pthread_attr_init(&attr) == OK);
+  ASSERT(pthread_attr_setstacksize(&attr, STACKSIZE) == OK);
+  ASSERT(pthread_attr_setschedpolicy(&attr, SCHED_FIFO) == OK);
+  param.sched_priority = CUSTOM_PRIORITY;
+  ASSERT(pthread_attr_setschedparam(&attr, &param) == OK);
+  ASSERT(pthread_attr_setinheritsched(&attr,
+                                      PTHREAD_EXPLICIT_SCHED) == OK);
+  ASSERT(pthread_create(&rthread->thread, &attr, run_thread,
+                        rthread) == OK);
+  ASSERT(pthread_attr_destroy(&attr) == OK);
+}
+
+/* Wait until a work_queue_run() thread returns, and check its result */
+
+static void run_thread_join(FAR struct run_thread_s *rthread, int expect)
+{
+  ASSERT(wait_sem(&rthread->done) == OK);
+  ASSERT(pthread_join(rthread->thread, NULL) == OK);
+  printf("wqueue_test: work_queue_run() = %d, expect = %d\n",
+         rthread->ret, expect);
+  ASSERT(rthread->ret == expect);
+  ASSERT(sem_destroy(&rthread->done) == OK);
+}
+
+/* Queue run_worker() and check that it ran in this task */
+
+static void run_work_test(FAR struct kwork_wqueue_s *wqueue,
+                          FAR struct work_s *work,
+                          FAR struct run_work_s *rwork)
+{
+  ASSERT(work_available(work));
+  rwork->pid = -1;
+  rwork->nwritten = -1;
+  ASSERT(work_queue_wq(wqueue, work, run_worker, rwork, 0) == OK);
+  ASSERT(wait_sem(&rwork->done) == OK);
+  printf("wqueue_test: worker pid = %d, expect = %d, write = %zd\n",
+         (int)rwork->pid, (int)getpid(), rwork->nwritten);
+  ASSERT(rwork->pid == getpid());
+  ASSERT(rwork->nwritten == 1);
+}
+
+/* Threads of this task serve a queue of work_queue_init(): the work runs
+ * in this task and uses its file descriptors.
+ */
+
+static void run_queue_test(void)
+{
+  FAR struct kwork_wqueue_s *wqueue;
+  struct run_thread_s rthread[3];
+  struct self_free_s self_free;
+  struct run_work_s rwork;
+  struct work_s work;
+  int priority;
+  int i;
+
+  printf("wqueue_test: work_queue_run\n");
+  ASSERT(work_queue_init(0) == NULL);
+  ASSERT(work_queue_run(NULL) == -EINVAL);
+  ASSERT(work_queue_stop(NULL) == -EINVAL);
+
+  rwork.fd = open("/dev/null", O_WRONLY);
+  ASSERT(rwork.fd >= 0);
+  ASSERT(sem_init(&rwork.done, 0, 0) == OK);
+  memset(&work, 0, sizeof(work));
+
+  /* Work queued before any thread runs the queue */
+
+  wqueue = work_queue_init(2);
+  ASSERT(wqueue != NULL);
+  ASSERT(work_queue_priority_wq(wqueue) == -ESRCH);
+
+  rwork.pid = -1;
+  rwork.nwritten = -1;
+  ASSERT(work_queue_wq(wqueue, &work, run_worker, &rwork, 0) == OK);
+
+  for (i = 0; i < 2; i++)
+    {
+      run_thread_start(&rthread[i], wqueue, 0);
+    }
+
+  ASSERT(wait_sem(&rwork.done) == OK);
+  printf("wqueue_test: worker pid = %d, expect = %d, write = %zd\n",
+         (int)rwork.pid, (int)getpid(), rwork.nwritten);
+  ASSERT(rwork.pid == getpid());
+  ASSERT(rwork.nwritten == 1);
+
+  /* Both threads serve the queue at the same time */
+
+  sync_cancel_test(wqueue);
+  parallel_cancel_test(wqueue);
+
+  /* A third thread gets -EBUSY.  Call it from a thread, so that a
+   * regression that lets it serve the queue fails instead of hanging.
+   */
+
+  run_thread_start(&rthread[2], wqueue, 0);
+  run_thread_join(&rthread[2], -EBUSY);
+
+  /* A worker cannot free its own queue */
+
+  memset(&work, 0, sizeof(work));
+  ASSERT(sem_init(&self_free.done, 0, 0) == OK);
+  self_free.wqueue = wqueue;
+  self_free.result = OK;
+  ASSERT(work_queue_wq(wqueue, &work, self_free_worker,
+                       &self_free, 0) == OK);
+  ASSERT(wait_sem(&self_free.done) == OK);
+  printf("wqueue_test: self free result = %d, expect = %d\n",
+         self_free.result, -EDEADLK);
+  ASSERT(self_free.result == -EDEADLK);
+  ASSERT(sem_destroy(&self_free.done) == OK);
+
+  priority = work_queue_priority_wq(wqueue);
+  printf("wqueue_test: priority = %d, expect = %d\n",
+         priority, CUSTOM_PRIORITY);
+  ASSERT(priority == CUSTOM_PRIORITY);
+  wqueue_priority_test(0, wqueue, CUSTOM_PRIORITY);
+
+  /* Stop, join the threads, free.  A thread that calls work_queue_run()
+   * after work_queue_stop() gets -ESHUTDOWN.
+   */
+
+  ASSERT(work_queue_stop(wqueue) == OK);
+  ASSERT(work_queue_stop(wqueue) == -EALREADY);
+  for (i = 0; i < 2; i++)
+    {
+      run_thread_join(&rthread[i], OK);
+    }
+
+  run_thread_start(&rthread[2], wqueue, 0);
+  run_thread_join(&rthread[2], -ESHUTDOWN);
+  ASSERT(work_queue_free(wqueue) == OK);
+
+  /* Only one of two threads serves the queue, and the other one calls
+   * work_queue_run() after the stop, as when the caller stops the queue
+   * because not all its threads could be created.
+   */
+
+  wqueue = work_queue_init(2);
+  ASSERT(wqueue != NULL);
+  run_thread_start(&rthread[0], wqueue, 0);
+  memset(&work, 0, sizeof(work));
+  run_work_test(wqueue, &work, &rwork);
+
+#ifdef CONFIG_BUILD_FLAT
+  ASSERT(work_queue_setpriority_wq(wqueue, CUSTOM_PRIORITY + 1) == OK);
+  ASSERT(work_queue_priority_wq(wqueue) == CUSTOM_PRIORITY + 1);
+  ASSERT(work_queue_setpriority_wq(wqueue, CUSTOM_PRIORITY) == OK);
+#endif
+
+  run_thread_start(&rthread[1], wqueue, SLEEP_TIME);
+  ASSERT(work_queue_stop(wqueue) == OK);
+  run_thread_join(&rthread[0], OK);
+  run_thread_join(&rthread[1], -ESHUTDOWN);
+  ASSERT(work_queue_free(wqueue) == OK);
+
+  /* No thread was created: queued work is discarded */
+
+  wqueue = work_queue_init(1);
+  ASSERT(wqueue != NULL);
+  memset(&work, 0, sizeof(work));
+  ASSERT(work_queue_wq(wqueue, &work, run_worker, &rwork, 0) == OK);
+  ASSERT(work_queue_free(wqueue) == OK);
+  ASSERT(work_available(&work));
+
+  ASSERT(sem_destroy(&rwork.done) == OK);
+  ASSERT(close(rwork.fd) == OK);
+  printf("wqueue_test: work_queue_run done\n");
+}
+
 static FAR void *wqueue_test_entry(FAR void *arg)
 {
   FAR void *wq;
@@ -1167,8 +1520,12 @@ static FAR void *wqueue_test_entry(FAR void *arg)
           api_validation_test(wq);
           periodic_test(wq);
           pending_replace_test(wq);
+          timeleft_test(wq);
         }
 
+      /* Only a queue of work_queue_init() can be served */
+
+      ASSERT(work_queue_run(wq) == -EBUSY);
       sync_cancel_test(wq);
 
       if (i == 2)
@@ -1184,6 +1541,10 @@ static FAR void *wqueue_test_entry(FAR void *arg)
   multiple_queue_test();
   self_free_test();
   teardown_test();
+#if defined(CONFIG_BUILD_FLAT) && defined(CONFIG_HRTIMER)
+  csection_test();
+#endif
+  run_queue_test();
 
   return NULL;
 }

@@ -111,7 +111,7 @@ static int getpid_callback(FAR struct nsh_vtbl_s *vtbl,
   if (strncmp(buffer, arg->name, len) == 0 &&
       (isspace(buffer[len]) || buffer[len] == '\0'))
     {
-        arg->pids[arg->next++] = atoi(entryp->d_name);
+      arg->pids[arg->next++] = atoi(entryp->d_name);
     }
 
   lib_put_pathbuffer(buffer);
@@ -124,7 +124,7 @@ static int getpid_callback(FAR struct nsh_vtbl_s *vtbl,
  ****************************************************************************/
 
 /****************************************************************************
- * Name: nsh_catfile
+ * Name: nsh_catfile_oflags
  *
  * Description:
  *   Dump the contents of a file to the current NSH terminal.
@@ -140,8 +140,8 @@ static int getpid_callback(FAR struct nsh_vtbl_s *vtbl,
  ****************************************************************************/
 
 #ifdef NSH_HAVE_CATFILE
-int nsh_catfile(FAR struct nsh_vtbl_s *vtbl, FAR const char *cmd,
-                FAR const char *filepath)
+int nsh_catfile_oflags(FAR struct nsh_vtbl_s *vtbl, FAR const char *cmd,
+                       FAR const char *filepath, int oflags)
 {
   FAR char *buffer;
   int fd;
@@ -149,7 +149,7 @@ int nsh_catfile(FAR struct nsh_vtbl_s *vtbl, FAR const char *cmd,
 
   /* Open the file for reading */
 
-  fd = open(filepath, O_RDONLY | O_CLOEXEC);
+  fd = open(filepath, oflags);
   if (fd < 0)
     {
 #if defined(CONFIG_NSH_PROC_MOUNTPOINT)
@@ -186,6 +186,13 @@ int nsh_catfile(FAR struct nsh_vtbl_s *vtbl, FAR const char *cmd,
         {
           int errval = errno;
 
+          /* With O_NONBLOCK, EAGAIN means that all data has been read */
+
+          if (errval == EAGAIN && (oflags & O_NONBLOCK) != 0)
+            {
+              break;
+            }
+
           /* EINTR is not an error (but will stop stop the cat) */
 
           if (errval == EINTR)
@@ -212,6 +219,7 @@ int nsh_catfile(FAR struct nsh_vtbl_s *vtbl, FAR const char *cmd,
             {
               ssize_t n = nsh_write(vtbl, buffer + nbyteswritten,
                                     nbytesread - nbyteswritten);
+
               if (n < 0)
                 {
                   int errcode = errno;
@@ -265,6 +273,20 @@ errout:
   close(fd);
   free(buffer);
   return ret;
+}
+
+/****************************************************************************
+ * Name: nsh_catfile
+ *
+ * Description:
+ *   Dump the contents of a file to the current NSH terminal.
+ *
+ ****************************************************************************/
+
+int nsh_catfile(FAR struct nsh_vtbl_s *vtbl, FAR const char *cmd,
+                FAR const char *filepath)
+{
+  return nsh_catfile_oflags(vtbl, cmd, filepath, O_RDONLY | O_CLOEXEC);
 }
 #endif
 
@@ -326,6 +348,7 @@ int nsh_readfile(FAR struct nsh_vtbl_s *vtbl, FAR const char *cmd,
           /* Read error */
 
           int errcode = errno;
+
           DEBUGASSERT(errcode > 0);
 
           /* EINTR is not a read error.  It simply means that a signal was
@@ -481,6 +504,7 @@ int nsh_foreach_direntry(FAR struct nsh_vtbl_s *vtbl, FAR const char *cmd,
   for (; ; )
     {
       FAR struct dirent *entryp = readdir(dirp);
+
       if (entryp == NULL)
         {
           /* Finished with this directory */
@@ -524,6 +548,7 @@ void nsh_trimdir(FAR char *dirpath)
   /* Skip any trailing '/' characters (unless it is also the leading '/') */
 
   int len = strlen(dirpath) - 1;
+
   while (len > 0 && dirpath[len] == '/')
     {
       dirpath[len] = '\0';

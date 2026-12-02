@@ -838,6 +838,9 @@ int nsh_dropbearstart(void);
 /* Application interface */
 
 int nsh_command(FAR struct nsh_vtbl_s *vtbl, int argc, FAR char *argv[]);
+int nsh_execute(FAR struct nsh_vtbl_s *vtbl, int argc, FAR char *argv[],
+                FAR const struct nsh_param_s *param);
+int nsh_saveresult(FAR struct nsh_vtbl_s *vtbl, int status);
 
 #ifdef CONFIG_NSH_BUILTIN_APPS
 int nsh_builtin(FAR struct nsh_vtbl_s *vtbl, FAR const char *cmd,
@@ -1325,6 +1328,8 @@ FAR const char *nsh_extmatch_getname(int index);
 #ifdef NSH_HAVE_CATFILE
 int nsh_catfile(FAR struct nsh_vtbl_s *vtbl, FAR const char *cmd,
                 FAR const char *filepath);
+int nsh_catfile_oflags(FAR struct nsh_vtbl_s *vtbl, FAR const char *cmd,
+                       FAR const char *filepath, int oflags);
 #endif
 
 /****************************************************************************

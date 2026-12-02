@@ -53,9 +53,24 @@
 
 int main(int argc, char *argv[])
 {
-  /* Add Test Cases */
+  /* Add Test Cases
+   *
+   * NOTE: declared 'static const' so the suite table lives in
+   * .rodata/.data.rel.ro rather than being materialised on the task
+   * stack every time main() runs. The table has ~70 entries of 5
+   * pointers each (~2.8 KiB on 64-bit). The initialisers contain
+   * function addresses (runtime relocations on most ports), so
+   * without 'static' the compiler copies the whole table to the
+   * task stack at entry. Combined with the fatfs/virtio-blk
+   * group-setup call chain (stat -> fatfs_stat -> virtio_blk_rdwr ->
+   * nxsem_wait_slow -> context switch), this overflows the
+   * CONFIG_TESTS_TESTSUITES_STACKSIZE stack and trips
+   * nxsched_checkstackoverflow. Semantics are unchanged because
+   * every invocation of main() reinitialised the array with the
+   * same compile-time constants.
+   */
 
-  const struct CMUnitTest nuttx_syscall_test_suites[] =
+  static const struct CMUnitTest nuttx_syscall_test_suites[] =
   {
       /* cmocka_unit_test_setup_teardown(test_nuttx_syscall_bind01,
        * test_nuttx_syscall_test_group_setup,
@@ -361,6 +376,7 @@ int main(int argc, char *argv[])
           test_nuttx_syscall_time02,
           test_nuttx_syscall_test_group_setup,
           test_nuttx_syscall_test_group_teardown),
+#ifndef CONFIG_DISABLE_POSIX_TIMERS
       cmocka_unit_test_setup_teardown(
           test_nuttx_syscall_timercreate01,
           test_nuttx_syscall_test_group_setup,
@@ -373,6 +389,7 @@ int main(int argc, char *argv[])
           test_nuttx_syscall_timergettime01,
           test_nuttx_syscall_test_group_setup,
           test_nuttx_syscall_test_group_teardown),
+#endif
       cmocka_unit_test_setup_teardown(
           test_nuttx_syscall_mkdir01,
           test_nuttx_syscall_test_group_setup,

@@ -35,6 +35,7 @@
 #include <signal.h>
 #include <errno.h>
 #include <unistd.h>
+#include <sys/poll.h>
 
 #include <nuttx/ioexpander/gpio.h>
 
@@ -42,20 +43,86 @@
  * Private Functions
  ****************************************************************************/
 
+/****************************************************************************
+ * Name: gpio_watch_edges
+ *
+ * Description:
+ *   Read an input pin every 20 ms and print one line per level change,
+ *   until <count> changes have been seen.  This works on any input pin,
+ *   also where the hardware cannot report edges as interrupts.
+ *
+ * Input Parameters:
+ *   fd      - Open /dev/gpio<n> file descriptor (must be on an INPUT pin)
+ *   devpath - Device path string for diagnostic messages
+ *   last    - Initial pin value (used as the starting reference level)
+ *   count   - Number of edges to observe before returning
+ *
+ * Returned Value:
+ *   Zero (OK) on success; a negated errno value on failure.
+ *
+ ****************************************************************************/
+
+static int gpio_watch_edges(int fd, FAR const char *devpath,
+                            bool last, int count)
+{
+  int seen = 0;
+  int ret;
+
+  printf("  Watching for %d edge(s)...\n", count);
+
+  while (seen < count)
+    {
+      bool current = false;
+
+      ret = ioctl(fd, GPIOC_READ, (unsigned long)((uintptr_t)&current));
+      if (ret < 0)
+        {
+          int errcode = errno;
+
+          fprintf(stderr,
+                  "ERROR: Failed to read value from %s: %d\n",
+                  devpath, errcode);
+          return -errcode;
+        }
+
+      if (current != last)
+        {
+          printf("  Edge #%d:       Value=%u\n",
+                 seen, (unsigned int)current);
+          last = current;
+          seen++;
+        }
+      else
+        {
+          usleep(20000);
+        }
+    }
+
+  return OK;
+}
+
 static void show_usage(FAR const char *progname)
 {
   fprintf(stderr, "USAGE: %s [-t <pintype>] [-w <signo>] [-o <value>] "
-          "<driver-path>\n", progname);
+          "[-c <count>] <driver-path>\n", progname);
   fprintf(stderr, "       %s -h\n", progname);
   fprintf(stderr, "Where:\n");
   fprintf(stderr, "\t<driver-path>: The full path to the GPIO pin "
           "driver.\n");
   fprintf(stderr, "\t-t <pintype>:  Change the pin to this pintype "
           "(0-10):\n");
-  fprintf(stderr, "\t-w <signo>:    Wait for a signal if this is an "
-          "interrupt pin.\n");
+  fprintf(stderr, "\t-w <signo>:    Wait for this signal if this is an "
+          "interrupt pin.\n"
+          "\t               Without -w, wait for the interrupt with "
+          "poll().\n");
   fprintf(stderr, "\t-o <value>:    Write this value (0 or 1) if this is an "
           "output pin.\n");
+  fprintf(stderr, "\t-c <count>:    Repeat count (default 1).  With -o, "
+          "write <value> and\n"
+          "\t               its inverse alternately, <count> writes in "
+          "total.  On an\n"
+          "\t               input pin, report level changes until "
+          "<count> are seen.\n");
   fprintf(stderr, "\t-h: Print this usage information and exit.\n");
   fprintf(stderr, "Pintypes:\n");
   fprintf(stderr, "\t 0: GPIO_INPUT_PIN\n");
@@ -96,6 +163,7 @@ int main(int argc, FAR char *argv[])
   bool outvalue = false;
   bool haveout = false;
   int signo = 0;
+  int count = 1;
   int ndx;
   int ret;
   int fd;
@@ -192,6 +260,31 @@ int main(int argc, FAR char *argv[])
         }
     }
 
+  if (ndx < argc && strcmp(argv[ndx], "-c") == 0)
+    {
+      if (++ndx >= argc)
+        {
+          fprintf(stderr, "ERROR: Missing argument to -c\n");
+          show_usage(argv[0]);
+          return EXIT_FAILURE;
+        }
+
+      count = atoi(argv[ndx]);
+      if (count < 1)
+        {
+          fprintf(stderr, "ERROR: -c <count> must be >= 1\n");
+          show_usage(argv[0]);
+          return EXIT_FAILURE;
+        }
+
+      if (++ndx >= argc)
+        {
+          fprintf(stderr, "ERROR: Missing required <driver-path>\n");
+          show_usage(argv[0]);
+          return EXIT_FAILURE;
+        }
+    }
+
   devpath = argv[ndx];
   printf("Driver: %s\n", devpath);
 
@@ -201,6 +294,7 @@ int main(int argc, FAR char *argv[])
   if (fd < 0)
     {
       int errcode = errno;
+
       fprintf(stderr, "ERROR: Failed to open %s: %d\n", devpath, errcode);
       return EXIT_FAILURE;
     }
@@ -213,6 +307,7 @@ int main(int argc, FAR char *argv[])
       if (ret < 0)
         {
           int errcode = errno;
+
           fprintf(stderr, "ERROR: Failed to set pintype on %s: %d\n",
                   devpath, errcode);
           close(fd);
@@ -226,6 +321,7 @@ int main(int argc, FAR char *argv[])
   if (ret < 0)
     {
       int errcode = errno;
+
       fprintf(stderr, "ERROR: Failed to read pintype from %s: %d\n", devpath,
               errcode);
       close(fd);
@@ -238,6 +334,7 @@ int main(int argc, FAR char *argv[])
   if (ret < 0)
     {
       int errcode = errno;
+
       fprintf(stderr, "ERROR: Failed to read value from %s: %d\n",
               devpath, errcode);
       close(fd);
@@ -252,6 +349,13 @@ int main(int argc, FAR char *argv[])
         {
           printf("  Input pin:     Value=%u\n",
                  (unsigned int)invalue);
+
+          if (count > 1 &&
+              gpio_watch_edges(fd, devpath, invalue, count) < 0)
+            {
+              close(fd);
+              return EXIT_FAILURE;
+            }
         }
         break;
 
@@ -259,6 +363,13 @@ int main(int argc, FAR char *argv[])
         {
           printf("  Input pin (pull-up):     Value=%u\n",
                  (unsigned int)invalue);
+
+          if (count > 1 &&
+              gpio_watch_edges(fd, devpath, invalue, count) < 0)
+            {
+              close(fd);
+              return EXIT_FAILURE;
+            }
         }
         break;
 
@@ -266,6 +377,13 @@ int main(int argc, FAR char *argv[])
         {
           printf("  Input pin (pull-down):     Value=%u\n",
                  (unsigned int)invalue);
+
+          if (count > 1 &&
+              gpio_watch_edges(fd, devpath, invalue, count) < 0)
+            {
+              close(fd);
+              return EXIT_FAILURE;
+            }
         }
         break;
 
@@ -276,36 +394,53 @@ int main(int argc, FAR char *argv[])
 
           if (haveout)
             {
-              printf("  Writing:       Value=%u\n", (unsigned int)outvalue);
+              /* Write the pin value.  With -c, alternate between the
+               * value and its inverse with a 200 ms gap, so that each
+               * transition can be observed from outside.
+               */
 
-              /* Write the pin value */
-
-              ret = ioctl(fd, GPIOC_WRITE, (unsigned long)outvalue);
-              if (ret < 0)
-               {
-                 int errcode = errno;
-                 fprintf(stderr,
-                         "ERROR: Failed to write value %u from %s: %d\n",
-                         (unsigned int)outvalue, devpath, errcode);
-                 close(fd);
-                 return EXIT_FAILURE;
-               }
-
-              /* Re-read the pin value */
-
-              ret = ioctl(fd, GPIOC_READ,
-                          (unsigned long)((uintptr_t)&invalue));
-              if (ret < 0)
+              while (count-- > 0)
                 {
-                  int errcode = errno;
-                  fprintf(stderr,
-                          "ERROR: Failed to re-read value from %s: %d\n",
-                          devpath, errcode);
-                  close(fd);
-                  return EXIT_FAILURE;
-                }
+                  printf("  Writing:       Value=%u\n",
+                         (unsigned int)outvalue);
 
-              printf("  Verify:        Value=%u\n", (unsigned int)invalue);
+                  ret = ioctl(fd, GPIOC_WRITE, (unsigned long)outvalue);
+                  if (ret < 0)
+                    {
+                      int errcode = errno;
+
+                      fprintf(stderr,
+                              "ERROR: Failed to write value %u from "
+                              "%s: %d\n",
+                              (unsigned int)outvalue, devpath, errcode);
+                      close(fd);
+                      return EXIT_FAILURE;
+                    }
+
+                  /* Re-read the pin value */
+
+                  ret = ioctl(fd, GPIOC_READ,
+                              (unsigned long)((uintptr_t)&invalue));
+                  if (ret < 0)
+                    {
+                      int errcode = errno;
+
+                      fprintf(stderr,
+                              "ERROR: Failed to re-read value from %s: %d\n",
+                              devpath, errcode);
+                      close(fd);
+                      return EXIT_FAILURE;
+                    }
+
+                  printf("  Verify:        Value=%u\n",
+                         (unsigned int)invalue);
+
+                  if (count > 0)
+                    {
+                      outvalue = !outvalue;
+                      usleep(200000);
+                    }
+                }
             }
         }
         break;
@@ -363,6 +498,7 @@ int main(int argc, FAR char *argv[])
               if (ret < 0)
                 {
                   int errcode = errno;
+
                   if (errcode == EAGAIN)
                     {
                       printf("  [Five second timeout with no signal]\n");
@@ -377,23 +513,65 @@ int main(int argc, FAR char *argv[])
                       return EXIT_FAILURE;
                     }
                 }
+            }
+          else
+            {
+              struct pollfd fds;
 
-              /* Re-read the pin value */
+              /* Enable the interrupt and wait up to 5 seconds for it */
 
-              ret = ioctl(fd, GPIOC_READ,
-                          (unsigned long)((uintptr_t)&invalue));
+              ret = ioctl(fd, GPIOC_REGISTER, 0);
               if (ret < 0)
                 {
                   int errcode = errno;
+
                   fprintf(stderr,
-                          "ERROR: Failed to re-read value from %s: %d\n",
+                          "ERROR: Failed to enable interrupt on %s: %d\n",
                           devpath, errcode);
+
                   close(fd);
                   return EXIT_FAILURE;
                 }
 
-              printf("  Verify:        Value=%u\n", (unsigned int)invalue);
+              fds.fd      = fd;
+              fds.events  = POLLIN;
+              fds.revents = 0;
+
+              ret = poll(&fds, 1, 5000);
+              ioctl(fd, GPIOC_UNREGISTER, 0);
+
+              if (ret == 0)
+                {
+                  printf("  [Five second timeout with no interrupt]\n");
+                  close(fd);
+                  return EXIT_SUCCESS;
+                }
+              else if (ret < 0)
+                {
+                  int errcode = errno;
+
+                  fprintf(stderr, "ERROR: Failed to poll %s: %d\n",
+                          devpath, errcode);
+                  close(fd);
+                  return EXIT_FAILURE;
+                }
             }
+
+          /* Re-read the pin value */
+
+          ret = ioctl(fd, GPIOC_READ, (unsigned long)((uintptr_t)&invalue));
+          if (ret < 0)
+            {
+              int errcode = errno;
+
+              fprintf(stderr,
+                      "ERROR: Failed to re-read value from %s: %d\n",
+                      devpath, errcode);
+              close(fd);
+              return EXIT_FAILURE;
+            }
+
+          printf("  Verify:        Value=%u\n", (unsigned int)invalue);
         }
         break;
 

@@ -62,7 +62,9 @@ void test_nuttx_syscall_read01(FAR void **state)
   assert_int_equal(read(fd, buf, 512), (ssize_t)512);
 
   if (fd > 0)
-    assert_int_equal(close(fd), 0);
+    {
+      assert_int_equal(close(fd), 0);
+    }
 
   assert_int_equal(unlink(filename), 0);
 }
@@ -73,7 +75,7 @@ void test_nuttx_syscall_read01(FAR void **state)
 
 void test_nuttx_syscall_read02(FAR void **state)
 {
-#ifndef CONFIG_FDSAN
+#if !defined(CONFIG_FDSAN) && !defined(CONFIG_FDCHECK)
 
   /* Define an invalid file descriptor */
 

@@ -24,6 +24,7 @@
  * Included Files
  ****************************************************************************/
 
+#include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
 #include <stdbool.h>
@@ -115,8 +116,8 @@ static const uint8_t g_partition_type_efi[16] =
 
 static const uint8_t g_partition_type_linux[16] =
 {
-  0xa2, 0xa0, 0xd0, 0xeb, 0xe5, 0xb9, 0x33, 0x44,
-  0x87, 0xc0, 0x68, 0xb6, 0xb7, 0x26, 0x99, 0xc7,
+  0xaf, 0x3d, 0xc6, 0x0f, 0x83, 0x84, 0x72, 0x47,
+  0x8e, 0x79, 0x3d, 0x69, 0xd8, 0x47, 0x7d, 0xe4,
 };
 
 static const uint8_t g_partition_type_swap[16] =
@@ -190,10 +191,33 @@ int add_ptn(FAR struct efi_ptable_s *ptbl, uint64_t first, uint64_t last,
       return -1;
     }
 
-  if (hdr->entries_count > EFI_ENTRIES)
+  if (hdr->entries_count >= EFI_ENTRIES)
     {
       fprintf(stderr, "out of partition table entries\n");
       return -1;
+    }
+
+  if (strlen(name) > EFI_NAMELEN)
+    {
+      fprintf(stderr, "partition name too long: %s\n", name);
+      return -1;
+    }
+
+  for (n = 0; n < EFI_NAMELEN && name[n]; n++)
+    {
+      entry[hdr->entries_count].name[n] = name[n];
+    }
+
+  for (n = 0; n < hdr->entries_count; n++)
+    {
+      if (memcmp(entry[n].name, entry[hdr->entries_count].name,
+                 sizeof(entry[0].name)) == 0)
+        {
+          memset(entry[hdr->entries_count].name, 0,
+                 sizeof(entry[0].name));
+          fprintf(stderr, "duplicate partition name: %s\n", name);
+          return -1;
+        }
     }
 
   memcpy(entry[hdr->entries_count].type_uuid, type, 16);
@@ -201,10 +225,6 @@ int add_ptn(FAR struct efi_ptable_s *ptbl, uint64_t first, uint64_t last,
   entry[hdr->entries_count].first_lba = first;
   entry[hdr->entries_count].last_lba = last;
   entry[hdr->entries_count].attr = 1ull << 63;
-  for (n = 0; n < EFI_NAMELEN && *name; n++)
-    {
-      entry[hdr->entries_count].name[n] = *name++;
-    }
 
   hdr->entries_count++;
   return 0;
@@ -247,29 +267,46 @@ static void show(FAR struct efi_ptable_s *ptbl)
 
 static uint64_t parse_size(FAR const char *sz)
 {
+  FAR char *end;
   size_t l = strlen(sz);
-  uint64_t n = strtoull(sz, 0, 0);
+  uint64_t mul = 1;
+  uint64_t n;
 
-  if (l)
+  if (l && strchr("kKmMgG", sz[l - 1]))
     {
       switch (sz[l - 1])
         {
           case 'k':
           case 'K':
-            n *= 1024;
+            mul = 1024;
             break;
           case 'm':
           case 'M':
-            n *= 1024 * 1024;
+            mul = 1024 * 1024;
             break;
           case 'g':
           case 'G':
-            n *= 1024 * 1024 * 1024;
+            mul = 1024ULL * 1024 * 1024;
             break;
         }
+
+      l--;
     }
 
-  return n;
+  if (sz[0] == '+' || sz[0] == '-')
+    {
+      return 0;
+    }
+
+  errno = 0;
+  n = strtoull(sz, &end, 0);
+  if (end == sz || (size_t)(end - sz) != l || errno == ERANGE ||
+      n > UINT64_MAX / mul)
+    {
+      return 0;
+    }
+
+  return n * mul;
 }
 
 static int parse_ptn(FAR struct efi_ptable_s *ptbl, FAR char *x,
@@ -307,7 +344,7 @@ static int parse_ptn(FAR struct efi_ptable_s *ptbl, FAR char *x,
 
   if (*y == '0')
     {
-      sz = ptbl->header.last_lba - *lba;
+      sz = ptbl->header.last_lba - *lba + 1;
     }
   else
     {
@@ -479,6 +516,12 @@ int main(int argc, FAR char **argv)
       goto out;
     }
 
+  if (sz < 68)
+    {
+      fprintf(stderr, "error: disk too small for the GPT\n");
+      goto out;
+    }
+
   init_mbr(ptbl->mbr, sz - 1);
   hdr = &ptbl->header;
   memcpy(hdr->magic, EFI_MAGIC, sizeof(hdr->magic));
@@ -487,7 +530,7 @@ int main(int argc, FAR char **argv)
   hdr->header_lba = 1;
   hdr->backup_lba = sz - 1;
   hdr->first_lba = 34;
-  hdr->last_lba = sz - 33;
+  hdr->last_lba = sz - 34;
   get_uuid(hdr->volume_uuid);
   hdr->entries_lba = 2;
   hdr->entries_count = 0;
@@ -594,7 +637,13 @@ int main(int argc, FAR char **argv)
       goto out;
     }
 
-  fsync(fd);
+  if (fsync(fd) < 0)
+    {
+      fprintf(stderr, "error syncing partition tables\n");
+      goto out;
+    }
+
+  ret = 0;
 
 out:
   free(ptbl);

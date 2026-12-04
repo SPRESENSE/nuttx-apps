@@ -156,6 +156,7 @@ static FAR void *cu_listener(FAR void *parameter)
 static void cu_exit(int signo, FAR siginfo_t *siginfo, FAR void *context)
 {
   FAR struct cu_globals_s *cu = siginfo->si_user;
+
   cu->force_exit = true;
 }
 #endif
@@ -213,6 +214,13 @@ static int set_termios(FAR struct cu_globals_s *cu, int nocrlf)
           tio.c_oflag |= ONLCR;
         }
 
+      /* If the remote console also does NL->CR-LF (e.g. an rpmsg console on
+       * another core), drop the incoming CR so the forwarded stream carries
+       * bare LF and the local ONLCR re-inserts a single CR (not \r\r\n).
+       */
+
+      tio.c_iflag |= IGNCR;
+
       ret = tcsetattr(cu->devfd, TCSANOW, &tio);
       if (ret)
         {
@@ -220,12 +228,14 @@ static int set_termios(FAR struct cu_globals_s *cu, int nocrlf)
           return ret;
         }
 
-      /* Let the remote machine to handle all crlf/echo except Ctrl-C */
+      /* Let the remote handle echo/canon, but keep the local console's
+       * OPOST/ONLCR: a background writer sharing this UART (e.g. syslog)
+       * relies on it for CR, and clearing it here would stagger those.
+       */
 
       tio = cu->stdtio;
 
       tio.c_iflag = 0;
-      tio.c_oflag = 0;
       tio.c_lflag &= ~(ECHO | ICANON);
 
       ret = tcsetattr(cu->stdfd, TCSANOW, &tio);
@@ -278,14 +288,14 @@ static int cu_cmd(FAR struct cu_globals_s *cu, char bcmd)
 {
   switch (bcmd)
     {
-    case '?':
-      print_escape_help(cu);
-      break;
+      case '?':
+        print_escape_help(cu);
+        break;
 
-    case '.':
-      return 1;
+      case '.':
+        return 1;
 
-    /* FIXME: implement other commands such as send/receive file */
+      /* FIXME: implement other commands such as send/receive file */
     }
 
   return 0;

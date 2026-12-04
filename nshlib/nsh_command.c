@@ -109,7 +109,8 @@ static int  cmd_unrecognized(FAR struct nsh_vtbl_s *vtbl, int argc,
 static const struct cmdmap_s g_cmdmap[] =
 {
 #if !defined(CONFIG_NSH_DISABLESCRIPT) && !defined(CONFIG_NSH_DISABLE_SOURCE)
-  CMD_MAP(".",        cmd_source,   2, 2, "<script-path>"),
+  CMD_MAP(".",        cmd_source,   2, CONFIG_NSH_MAXARGUMENTS,
+                                            "<script-path> [<arg>...]"),
 #endif
 
 #if !defined(CONFIG_NSH_DISABLESCRIPT) && !defined(CONFIG_NSH_DISABLE_TEST)
@@ -268,8 +269,22 @@ static const struct cmdmap_s g_cmdmap[] =
 
 #ifdef CONFIG_DEBUG_MM
 #  ifndef CONFIG_NSH_DISABLE_MEMDUMP
-  CMD_MAP("memdump",  cmd_memdump,
-          1, 4, "[pid/used/free/on/off]" " <minseq> <maxseq>"),
+  CMD_MAP("memdump",  cmd_memdump, 1, 4, "["
+#    ifdef CONFIG_MM_RECORD_PID
+           "pid/"
+#    endif
+#    ifdef CONFIG_MM_RECORD_SEQNO
+           "seqno/"
+#    endif
+           "used/free"
+#    ifdef CONFIG_MM_RECORD_STACK
+           "/on/off"
+#    endif
+           "]"
+#    ifdef CONFIG_MM_RECORD_SEQNO
+           " <minseq> <maxseq>"
+#    endif
+         ),
 #  endif
 #endif
 
@@ -619,7 +634,8 @@ static const struct cmdmap_s g_cmdmap[] =
 #endif
 
 #if !defined(CONFIG_NSH_DISABLESCRIPT) && !defined(CONFIG_NSH_DISABLE_SOURCE)
-  CMD_MAP("source",   cmd_source,   2, 2, "<script-path>"),
+  CMD_MAP("source",   cmd_source,   2, CONFIG_NSH_MAXARGUMENTS,
+                                            "<script-path> [<arg>...]"),
 #endif
 
 #if defined(CONFIG_BOARDCTL_SWITCH_BOOT) && !defined(CONFIG_NSH_DISABLE_SWITCHBOOT)

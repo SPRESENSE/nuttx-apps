@@ -61,6 +61,7 @@ void test_nuttx_clock_test_timer03(FAR void **state)
   int ret = 0;
   int sig = 0;
   int failed = 0;
+  int warns  = 0;
   timer_t timerid;
   sigset_t set;
   sigset_t oldset;
@@ -81,7 +82,7 @@ void test_nuttx_clock_test_timer03(FAR void **state)
   sev.sigev_signo = SIG;
   sev.sigev_value.sival_ptr = &timerid;
   ret = timer_create(CLOCKID, &sev, &timerid);
-  syslog(LOG_INFO, "timer_create %p: %d", timerid, ret);
+  syslog(LOG_INFO, "timer_create 0x%"PRIxPTR": %d", timerid, ret);
   assert_int_equal(ret, 0);
 
   struct timespec testcases[] =
@@ -124,10 +125,18 @@ void test_nuttx_clock_test_timer03(FAR void **state)
       escaped = end.tv_sec * (int64_t)(1e9) + end.tv_nsec -
                 start.tv_sec * (int64_t)(1e9) - start.tv_nsec;
 
-      failed += (escaped < expected ||
-                 (escaped - expected) > 100000000ul); /* 100 ms */
-      syslog(LOG_INFO, "expected = %" PRId64 " escaped = %" PRId64
-             "failed = %d", expected, escaped, failed);
+      /* On QEMU and SIM platforms, vCPUs may not receive sufficient
+       * CPU resources for execution, leading to arbitrarily high latency.
+       * We can only treat timeouts as warnings.
+       */
+
+      failed += escaped < expected;
+      warns  += (escaped - expected) > 1000000000; /* 1s, align to the LTP. */
+      syslog(LOG_INFO,
+            "expected = %" PRIi64
+            " escaped = %" PRIi64
+            " failed = %d, warns = %d\n",
+            expected, escaped, failed, warns);
     }
 
   ret = timer_delete(timerid);

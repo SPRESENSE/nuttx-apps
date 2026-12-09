@@ -26,9 +26,15 @@
 
 #include <fcntl.h>
 #include <getopt.h>
+#include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
+#include <poll.h>
+#include <unistd.h>
+#include <errno.h>
 
 #include <nuttx/gdbstub.h>
 
@@ -117,26 +123,18 @@ static ssize_t gdb_send(FAR void *priv, FAR const char *buf, size_t len)
 static ssize_t gdb_recv(FAR void *priv, FAR void *buf,
                         size_t len)
 {
-  int fd = *(FAR int *)priv;
-  size_t i = 0;
+  ssize_t ret = read(*(FAR int *)priv, buf, len);
 
-  while (i < len)
+  if (ret == 0)
     {
-      ssize_t ret = read(fd, (FAR char *)buf + i, len - i);
-
-      if (ret < 0)
-        {
-          return -errno;
-        }
-      else if (ret == 0)
-        {
-          return -ECONNRESET; /* The peer closed the connection */
-        }
-
-      i += ret;
+      return -ECONNRESET; /* The peer closed the connection */
+    }
+  else if (ret < 0)
+    {
+      return -errno;
     }
 
-  return len;
+  return ret;
 }
 
 static void usage(FAR const char *progname)
@@ -146,6 +144,10 @@ static void usage(FAR const char *progname)
   fprintf(stderr, "   -d [tty device path]  etc:/dev/ttyS0\n");
   fprintf(stderr, "Net Options:\n");
   fprintf(stderr, "   -p [Port]  etc:1234\n");
+  fprintf(stderr, "   -u Use UDP (default TCP when -p is used)\n");
+  fprintf(stderr, "Common Options:\n");
+  fprintf(stderr, "   -s [size]  packet buffer size (default: %d)\n",
+                  CONFIG_LIBC_GDBSTUB_PKTSIZE);
   fprintf(stderr, "   -h: show help message and exit\n");
   fprintf(stderr, "Choose one of the two modes of tty and net\n");
 
@@ -165,17 +167,18 @@ int main(int argc, FAR char *argv[])
 
 #ifdef CONFIG_NET
   FAR char *port = NULL;
-  int sock = 0;
+  int sock = -1;
 #endif
   FAR struct gdb_state_s *state;
   FAR char *dev = NULL;
+  bool packet = false;
   int ret;
-  int fd;
+  int fd = -1;
 
 #ifdef CONFIG_NET
-  while ((ret = getopt_long(argc, argv, "d:p:h", NULL, NULL)) != ERROR)
+  while ((ret = getopt_long(argc, argv, "d:p:s:uh", NULL, NULL)) != ERROR)
 #else
-  while ((ret = getopt_long(argc, argv, "d:h", NULL, NULL)) != ERROR)
+  while ((ret = getopt_long(argc, argv, "d:s:h", NULL, NULL)) != ERROR)
 #endif
     {
       switch (ret)
@@ -187,7 +190,15 @@ int main(int argc, FAR char *argv[])
           case 'p':
             port = optarg;
             break;
+
+          case 'u':
+            packet = true;
+            break;
 #endif
+          case 's':
+            init.pkt_size = strtoul(optarg, NULL, 0);
+            break;
+
           case 'h':
           case '?':
           default:
@@ -200,8 +211,9 @@ int main(int argc, FAR char *argv[])
   if (port)
     {
       struct sockaddr_in addr;
+      int type = packet ? SOCK_DGRAM : SOCK_STREAM;
 
-      if (((sock = socket(AF_INET, SOCK_STREAM, 0)) < 0))
+      if (((sock = socket(AF_INET, type, 0)) < 0))
         {
           fprintf(stderr, "ERROR: Failed to open socket: %d\n", errno);
           return -errno;
@@ -214,17 +226,63 @@ int main(int argc, FAR char *argv[])
       if ((bind(sock, (FAR struct sockaddr *)&addr, sizeof(addr)) < 0))
         {
           fprintf(stderr, "ERROR: Failed to bind socket: %d\n", errno);
-          return -errno;
+          ret = -errno;
+          goto errout;
         }
 
-      if (listen(sock, 1) < 0)
+      if (!packet && listen(sock, 1) < 0)
         {
           fprintf(stderr, "ERROR: Failed to listen socket: %d\n", errno);
-          return -errno;
+          ret = -errno;
+          goto errout;
         }
 
 reconnect:
-      if (((fd = accept4(sock, NULL, NULL, SOCK_CLOEXEC)) < 0))
+      if (packet)
+        {
+          struct pollfd pfd;
+          struct sockaddr_in peer;
+          socklen_t peerlen = sizeof(peer);
+          char ch;
+
+          /* UDP: wait for first packet, learn peer, then connect once. */
+
+          memset(&pfd, 0, sizeof(pfd));
+          pfd.fd = sock;
+          pfd.events = POLLIN;
+
+          if (poll(&pfd, 1, -1) < 0)
+            {
+              fprintf(stderr, "ERROR: Failed to poll socket: %d\n", errno);
+              ret = -errno;
+              goto errout;
+            }
+
+          if ((pfd.revents & POLLIN) == 0)
+            {
+              fprintf(stderr, "ERROR: poll returned without POLLIN\n");
+              ret = -EIO;
+              goto errout;
+            }
+
+          if (recvfrom(sock, &ch, 1, MSG_PEEK,
+                      (FAR struct sockaddr *)&peer, &peerlen) < 0)
+            {
+              fprintf(stderr, "ERROR: Recvfrom failed : %d\n", errno);
+              ret = -errno;
+              goto errout;
+            }
+
+          if (connect(sock, (FAR struct sockaddr *)&peer, peerlen) < 0)
+            {
+              fprintf(stderr, "ERROR: Connect socket Failed : %d\n", errno);
+              ret = -errno;
+              goto errout;
+            }
+
+          fd = sock;
+        }
+      else if (((fd = accept4(sock, NULL, NULL, SOCK_CLOEXEC)) < 0))
         {
           fprintf(stderr, "ERROR: Failed to accept socket: %d\n", errno);
           return -errno;
@@ -248,6 +306,7 @@ reconnect:
 
   init.recv    = gdb_recv;
   init.monitor = gdb_monitor;
+  init.packet  = packet;
   init.priv    = &fd;
 
 #ifdef CONFIG_NET
@@ -278,7 +337,11 @@ reconnect:
           /* The session ended: wait for the next client */
 
           gdb_state_uninit(state);
-          close(fd);
+          if (fd != sock)
+            {
+              close(fd);
+            }
+
           goto reconnect;
         }
 #endif
@@ -288,9 +351,13 @@ reconnect:
   gdb_state_uninit(state);
 
 errout:
-  close(fd);
+  if (fd >= 0)
+    {
+      close(fd);
+    }
+
 #ifdef CONFIG_NET
-  if (port && sock)
+  if (sock >= 0 && sock != fd)
     {
       close(sock);
     }

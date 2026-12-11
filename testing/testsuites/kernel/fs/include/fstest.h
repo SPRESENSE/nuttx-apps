@@ -219,6 +219,13 @@ void test_nuttx_fs_shmlink01(FAR void **state);
 
 void test_nuttx_fs_fifolink01(FAR void **state);
 
+/* cases/fs_linkrename_test.c
+ * ************************************************/
+
+void test_nuttx_fs_linkrename01(FAR void **state);
+void test_nuttx_fs_linkrename02(FAR void **state);
+void test_nuttx_fs_linkrename03(FAR void **state);
+
 /* cases/fs_write_test.c
  * ************************************************/
 
@@ -251,6 +258,11 @@ void test_nuttx_fs_stream04(FAR void **state);
  * ************************************************/
 
 void test_nuttx_fs_eventfd(FAR void **state);
+
+/* cases/fs_ppoll_test.c
+ * ************************************************/
+
+void test_nuttx_fs_ppoll01(FAR void **state);
 
 /* fs_poll_test.c
  * ************************************************/

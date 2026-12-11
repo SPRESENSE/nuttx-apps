@@ -141,10 +141,6 @@ static void check_test_memory_usage(void)
   /* Set up for the next test */
 
   g_mmprevious = g_mmafter;
-
-  /* If so enabled, show the use of priority inheritance resources */
-
-  dump_nfreeholders("user_main:");
 }
 
 /****************************************************************************
@@ -739,7 +735,7 @@ static int user_main(int argc, char *argv[])
 
 #if defined(CONFIG_SMP) && defined(CONFIG_BUILD_FLAT)
       printf("\nuser_main: smp call test\n");
-      smp_call_test();
+      cpu_call_test();
 #endif
 
 #if defined(CONFIG_SMP) && defined(CONFIG_BUILD_FLAT) && \

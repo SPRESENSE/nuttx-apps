@@ -32,6 +32,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include <inttypes.h>
 #include <stdio.h>
 #include <unistd.h>
 #include <string.h>
@@ -80,7 +81,7 @@ struct args_s
   uint8_t  app_mode;
   uint8_t  modulation;
   uint8_t  datalen;
-  int8_t   power;
+  int32_t  power;
 };
 
 /****************************************************************************
@@ -476,6 +477,7 @@ int main(int argc, FAR char *argv[])
   if (fd < 0)
     {
       int errcode = errno;
+
       printf("ERROR: Failed to open device %s: %d\n", DEV_NAME, errcode);
       return 0;
     }
@@ -502,7 +504,7 @@ int main(int argc, FAR char *argv[])
 
   /* Set TX power */
 
-  printf("Set power to %d\n", args->power);
+  printf("Set power to %" PRId32 "\n", args->power);
 
   ret = ioctl(fd, WLIOC_SETTXPOWER, (unsigned long)&args->power);
   if (ret < 0)

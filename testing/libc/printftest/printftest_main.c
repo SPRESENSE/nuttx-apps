@@ -33,7 +33,9 @@
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <wchar.h>
 
 /****************************************************************************
  * Pre-processor Definitions
@@ -104,6 +106,30 @@
  ****************************************************************************/
 
 static char g_buf[512];
+
+#ifdef CONFIG_LIBC_LOCALE
+/* Wide strings without a null wide character.  The last element is no
+ * character where wchar_t has 32 bits: a read of it makes printf() fail
+ * with EILSEQ.
+ */
+
+static const wchar_t g_wa[2] =
+{
+  L'A', WCHAR_MAX
+};
+
+static const wchar_t g_wae[3] =
+{
+  L'A', 0xe9, WCHAR_MAX
+};
+
+/* A surrogate in a wide string */
+
+static const wchar_t g_wsur[3] =
+{
+  L'A', 0xd800, L'\0'
+};
+#endif
 
 /****************************************************************************
  * Private Functions
@@ -205,6 +231,18 @@ int main(int argc, FAR char *argv[])
   CHECK("0|abcdef|", "%.*d|%.*s|", -1, 0, -2, "abcdef");
   CHECK("000042|", "%0*.*d|", 6, -1, 42);
 
+#ifdef CONFIG_LIBC_LOCALE
+  /* The precision of %ls ends the wide string: the array needs no null
+   * wide character then.  A character that does not fit is not written.
+   */
+
+  CHECK("A|str", "%.1ls|%s", g_wa, "str");
+  CHECK("|str", "%.0ls|%s", g_wa, "str");
+  CHECK("A|str", "%.2ls|%s", g_wae, "str");
+  CHECK("A\xc3\xa9|str", "%.3ls|%s", g_wae, "str");
+  CHECK("   A|str", "%4.1ls|%s", g_wa, "str");
+#endif
+
 #ifdef CONFIG_LIBC_PRINTF_INT_PRECISION
   errno = 0;
   CHECKLEN(-1, "%#.2147483647x", 1);
@@ -254,6 +292,56 @@ int main(int argc, FAR char *argv[])
   CHECK(ALT("0b101|0B101", "101|101") "|str", "%#b|%#B|%s", 5, 5, "str");
   CHECK("4294967295|str", "%w32u|%s", -1, "str");
   CHECK("abc%w", "abc%w");
+#endif
+
+#ifdef CONFIG_LIBC_LOCALE
+  /* The surrogates U+D800 to U+DFFF and the values above U+10FFFF are no
+   * characters: %lc and %ls fail with EILSEQ.
+   */
+
+  errno = 0;
+  CHECKLEN(-1, "%lc|%s", 0xd800, "str");
+  ASSERT(errno == EILSEQ);
+  errno = 0;
+  CHECKLEN(-1, "%lc|%s", 0xdfff, "str");
+  ASSERT(errno == EILSEQ);
+  errno = 0;
+  CHECKLEN(-1, "%lc|%s", 0x110000, "str");
+  ASSERT(errno == EILSEQ);
+  errno = 0;
+  CHECKLEN(-1, "%ls|%s", g_wsur, "str");
+  ASSERT(errno == EILSEQ);
+
+  /* The characters next to them */
+
+  CHECK("\xed\x9f\xbf|\xee\x80\x80|\xef\xbf\xbf|str", "%lc|%lc|%lc|%s",
+        0xd7ff, 0xe000, 0xffff, "str");
+  CHECK("\xf0\x90\x80\x80|\xf4\x8f\xbf\xbf|str", "%lc|%lc|%s",
+        0x10000, 0x10ffff, "str");
+
+  /* The same values given to wcrtomb() itself */
+
+  ASSERT(wcrtomb(g_buf, 0xd7ff, NULL) == 3);
+  ASSERT(wcrtomb(g_buf, 0xe000, NULL) == 3);
+  ASSERT(wcrtomb(g_buf, 0x10000, NULL) == 4);
+  ASSERT(wcrtomb(g_buf, 0x10ffff, NULL) == 4);
+  errno = 0;
+  ASSERT(wcrtomb(g_buf, 0xd800, NULL) == (size_t)-1 && errno == EILSEQ);
+  errno = 0;
+  ASSERT(wcrtomb(g_buf, 0xdbff, NULL) == (size_t)-1 && errno == EILSEQ);
+  errno = 0;
+  ASSERT(wcrtomb(g_buf, 0xdc00, NULL) == (size_t)-1 && errno == EILSEQ);
+  errno = 0;
+  ASSERT(wcrtomb(g_buf, 0xdfff, NULL) == (size_t)-1 && errno == EILSEQ);
+  errno = 0;
+  ASSERT(wcrtomb(g_buf, 0x110000, NULL) == (size_t)-1 && errno == EILSEQ);
+
+  /* With no buffer, wcrtomb() counts the null byte and wctomb() reports
+   * no shift state.
+   */
+
+  ASSERT(wcrtomb(NULL, L'A', NULL) == 1);
+  ASSERT(wctomb(NULL, L'A') == 0);
 #endif
 
   /* No digits */

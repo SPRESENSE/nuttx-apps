@@ -477,8 +477,7 @@
 #endif
 
 #undef HAVE_IRQINFO
-#if !defined(CONFIG_DISABLE_MOUNTPOINT) && defined(CONFIG_FS_PROCFS) && \
-     defined(CONFIG_SCHED_IRQMONITOR)
+#ifdef CONFIG_SCHED_IRQMONITOR_PROCFS
 #  define HAVE_IRQINFO            1
 #endif
 
@@ -651,7 +650,7 @@ struct nsh_parser_s
 #ifndef CONFIG_NSH_DISABLESCRIPT
   uint8_t  np_flags;     /* See nsh_npflags_e above */
 
-#  ifdef CONFIG_NSH_SCRIPT_ARGS
+#  ifdef CONFIG_NSH_SCRIPT_POSITIONAL_ARGS
   /* Positional parameters of the running script ($0..$9, $#, $*, $@) */
 
   int      np_argc;      /* Number of parameters, $0 included */

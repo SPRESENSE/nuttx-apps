@@ -28,6 +28,11 @@
  ****************************************************************************/
 
 #include <nuttx/config.h>
+#include <nuttx/percpu.h>
+
+#ifndef PRIORITY
+#  define PRIORITY 100
+#endif
 #include <stdbool.h>
 #include <inttypes.h>
 #include <signal.h>
@@ -345,6 +350,10 @@ void cpu_call_test(void);
 /* intstack.c ***************************************************************/
 
 void intstack_test(void);
+
+/* smp_terminate.c **********************************************************/
+
+void smp_terminate_test(void);
 #endif
 
 /* spinlock.c ***************************************************************/

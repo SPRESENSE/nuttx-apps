@@ -27,7 +27,6 @@
 #include <assert.h>
 #include <errno.h>
 #include <pthread.h>
-#include <stdbool.h>
 #include <stdio.h>
 #include <time.h>
 #include <unistd.h>
@@ -37,6 +36,8 @@
 /****************************************************************************
  * Pre-processor Definitions
  ****************************************************************************/
+
+#define MUTEX_PRIORITY (PRIORITY - 1)
 
 /****************************************************************************
  * Private Data
@@ -49,9 +50,11 @@ struct timedwait_arg_s
   int result;
 };
 
-static pthread_mutex_t g_mutex;
-static bool g_running;
-static int g_result;
+static DEFINE_PER_CPU_BSS_BMP(pthread_mutex_t, g_mutex);
+
+#define g_mutex this_cpu_var_bmp(g_mutex)
+static DEFINE_PER_CPU_BSS_BMP(int, g_result);
+#define g_result this_cpu_var_bmp(g_result)
 
 /****************************************************************************
  * Private Functions
@@ -84,6 +87,7 @@ static void create_timedwaiter(FAR pthread_t *thread,
                                FAR struct timedwait_arg_s *arg)
 {
   int status = pthread_create(thread, NULL, timedwait_thread, arg);
+
   ASSERT(status == 0);
 }
 
@@ -93,7 +97,6 @@ static void *thread_func(FAR void *parameter)
   int status;
 
   printf("pthread:  Started\n");
-  g_running = true;
 
   for (; ; )
     {
@@ -105,6 +108,7 @@ static void *thread_func(FAR void *parameter)
       if (status < 0)
         {
           int errcode = errno;
+
           fprintf(stderr, "pthread: "
                   "ERROR clock_gettime() failed: %d\n", errcode);
           ASSERT(false);
@@ -129,9 +133,11 @@ static void *thread_func(FAR void *parameter)
             }
           else
             {
-              fprintf(stderr, "pthread: "
-                      "ERROR pthread_mutex_timedlock() failed: %d\n",
-                      status);
+              fprintf(stderr,
+                      "pthread: ERROR pthread_mutex_timedlock() failed: %d, "
+                      "abs timeout: { sec=%llu  nsec=%llu }\n",
+                      status, (unsigned long long)ts.tv_sec,
+                      (unsigned long long)ts.tv_nsec);
               ASSERT(false);
             }
 
@@ -144,10 +150,9 @@ static void *thread_func(FAR void *parameter)
       /* Release the lock and wait a bit in case the main thread wants it. */
 
       pthread_mutex_unlock(&g_mutex);
-      usleep(500 * 1000);
+      usleep(50 * 1000);
     }
 
-  g_running = false;
   return NULL;
 }
 
@@ -241,6 +246,8 @@ static void timedmutex_timeout_regression_test(void)
 
 void timedmutex_test(void)
 {
+  struct sched_param param;
+  pthread_attr_t attr;
   pthread_t thread;
 #ifdef SDCC
   pthread_addr_t result;
@@ -264,13 +271,12 @@ void timedmutex_test(void)
 
   /* Start a thread */
 
-  printf("mutex_test: Starting thread\n");
-#ifdef SDCC
   pthread_attr_init(&attr);
+  param.sched_priority = MUTEX_PRIORITY;
+  pthread_attr_setschedparam(&attr, &param);
+
+  printf("mutex_test: Starting thread\n");
   status = pthread_create(&thread, &attr, thread_func, (pthread_addr_t)0);
-#else
-  status = pthread_create(&thread, NULL, thread_func, (pthread_addr_t)0);
-#endif
   if (status != 0)
     {
       fprintf(stderr, "mutex_test: ERROR in thread creation: %d\n", status);
@@ -297,6 +303,7 @@ void timedmutex_test(void)
    * or a timeout.
    */
 
+  printf("mutex_test: Re-locking\n");
   status = pthread_mutex_lock(&g_mutex);
   if (status != OK)
     {
@@ -305,22 +312,25 @@ void timedmutex_test(void)
       goto errout_with_mutex;
     }
 
-  /* The pthread should timeout in two seconds.  Let's wait four.  At that
-   * time, the pthread should no longer be running.
+  /* The pthread should timeout in two seconds and then terminate.
+   * Synchronize with its exit via pthread_join() instead of a wall-clock
+   * sleep: the pthread runs below the main task (MUTEX_PRIORITY) and, under
+   * heavy periodic load, may be starved of CPU long after its timedlock has
+   * correctly timed out, so a fixed sleep could still observe the pthread
+   * mid-cleanup and falsely assert a timedlock failure.  Joining blocks
+   * until the pthread has actually finished, eliminating the race.
+   * See VELAPLATFO-95260.
    */
 
-  sleep(4);
+#ifdef SDCC
+  pthread_join(thread, &result);
+#else
+  pthread_join(thread, NULL);
+#endif
 
-  /* The pthread should no longer be running and it should have terminated
-   * because of EAGAIN.
-   */
+  /* The pthread should have terminated because of the timeout. */
 
-  if (g_running)
-    {
-      fprintf(stderr, "mutex_test: ERROR: The pthread is still running!\n");
-      ASSERT(false);
-    }
-  else if (g_result != ETIMEDOUT)
+  if (g_result != ETIMEDOUT)
     {
       fprintf(stderr, "mutex_test: ERROR: Result was not ETIMEDOUT: %d\n",
               g_result);
@@ -330,14 +340,6 @@ void timedmutex_test(void)
     {
       printf("mutex_test: PASSED\n");
     }
-
-  /* Let's reap any join droppings left from the pthread */
-
-#ifdef SDCC
-  pthread_join(thread, &result);
-#else
-  pthread_join(thread, NULL);
-#endif
 
 errout_with_lock:
   pthread_mutex_unlock(&g_mutex);

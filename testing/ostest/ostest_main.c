@@ -81,9 +81,12 @@ static const char *g_argv[NARGS + 1] =
 };
 #endif
 
-static struct mallinfo g_mmbefore;
-static struct mallinfo g_mmprevious;
-static struct mallinfo g_mmafter;
+static DEFINE_PER_CPU_BSS_BMP(struct mallinfo, g_mmbefore);
+#define g_mmbefore this_cpu_var_bmp(g_mmbefore)
+static DEFINE_PER_CPU_BSS_BMP(struct mallinfo, g_mmprevious);
+#define g_mmprevious this_cpu_var_bmp(g_mmprevious)
+static DEFINE_PER_CPU_BSS_BMP(struct mallinfo, g_mmafter);
+#define g_mmafter this_cpu_var_bmp(g_mmafter)
 
 #ifndef CONFIG_DISABLE_ENVIRON
 static const char g_var1_name[]    = "Variable1";
@@ -743,6 +746,12 @@ static int user_main(int argc, char *argv[])
     defined(CONFIG_ARCH_INTERRUPTSTACK) && CONFIG_ARCH_INTERRUPTSTACK > 3
       printf("\nuser_main: interrupt stack test\n");
       intstack_test();
+#endif
+
+#ifdef CONFIG_SMP
+      printf("\nuser_main: smp terminate test\n");
+      smp_terminate_test();
+      check_test_memory_usage();
 #endif
 
 #if defined(CONFIG_SCHED_EVENTS) && defined(CONFIG_BUILD_FLAT)

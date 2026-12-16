@@ -25,6 +25,7 @@
  ****************************************************************************/
 
 #include <assert.h>
+#include <nuttx/percpu.h>
 #include <errno.h>
 #include <pthread.h>
 #include <stdbool.h>
@@ -45,8 +46,10 @@ struct race_cond_s
  * Private Data
  ****************************************************************************/
 
-static int g_race_cond_thread_pos;
-static sem_t g_sem_thread_started;
+static DEFINE_PER_CPU_BSS_BMP(int, g_race_cond_thread_pos);
+#define g_race_cond_thread_pos this_cpu_var_bmp(g_race_cond_thread_pos)
+static DEFINE_PER_CPU_BSS_BMP(sem_t, g_sem_thread_started);
+#define g_sem_thread_started this_cpu_var_bmp(g_sem_thread_started)
 
 /****************************************************************************
  * Private Functions
@@ -337,7 +340,7 @@ static FAR void *timeout_thread2(FAR void *data)
   pthread_yield();
 
   status = clock_gettime(CLOCK_REALTIME, &time);
-  time.tv_sec += 2;
+  time.tv_sec += 1;
 
   status = pthread_rwlock_timedwrlock(rc->rw_lock, &time);
   if (status != ETIMEDOUT)
@@ -348,7 +351,7 @@ static FAR void *timeout_thread2(FAR void *data)
     }
 
   status = clock_gettime(CLOCK_REALTIME, &time);
-  time.tv_sec += 2;
+  time.tv_sec += 1;
 
   status = pthread_rwlock_timedrdlock(rc->rw_lock, &time);
   if (status != ETIMEDOUT)
@@ -358,7 +361,7 @@ static FAR void *timeout_thread2(FAR void *data)
     }
 
   status = clock_gettime(CLOCK_REALTIME, &time);
-  time.tv_sec += 2;
+  time.tv_sec += 1;
 
   sem_post(rc->sem1);
   status = pthread_rwlock_timedrdlock(rc->rw_lock, &time);

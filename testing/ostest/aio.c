@@ -61,12 +61,18 @@
 
 static const char g_wrbuffer1[] = "This is write buffer #1\n";
 static const char g_wrbuffer2[] = "This second write buffer is this line\n";
-static char g_rdbuffer[AIO_RDBUFFER_SIZE];
+typedef char aio_rdbuffer_t[AIO_RDBUFFER_SIZE];
+static DEFINE_PER_CPU_BSS_BMP(aio_rdbuffer_t, g_rdbuffer);
+#define g_rdbuffer this_cpu_var_bmp(g_rdbuffer)
 
 /* AIO control blocks:  write, nop, write, NULL, read */
 
-static struct aiocb g_aiocbs[AIO_NCTRLBLKS - 1];
-static struct aiocb *g_aiocb[AIO_NCTRLBLKS];
+typedef struct aiocb aio_aiocbs_t[AIO_NCTRLBLKS - 1];
+static DEFINE_PER_CPU_BSS_BMP(aio_aiocbs_t, g_aiocbs);
+#define g_aiocbs this_cpu_var_bmp(g_aiocbs)
+typedef struct aiocb *aio_aiocb_ptrs_t[AIO_NCTRLBLKS];
+static DEFINE_PER_CPU_BSS_BMP(aio_aiocb_ptrs_t, g_aiocb);
+#define g_aiocb this_cpu_var_bmp(g_aiocb)
 
 static struct aiocb * const g_aiocb_init[AIO_NCTRLBLKS] =
 {
@@ -97,7 +103,8 @@ static const FAR uint8_t g_opcode[AIO_NCTRLBLKS] =
   LIO_WRITE, LIO_NOP, LIO_WRITE, LIO_NOP, LIO_READ
 };
 
-static int g_fildes;
+static DEFINE_PER_CPU_BSS_BMP(int, g_fildes);
+#define g_fildes this_cpu_var_bmp(g_fildes)
 
 /****************************************************************************
  * Public Functions
@@ -319,7 +326,7 @@ void aio_test(void)
 
   do
     {
-      usleep(500 * 1000);
+      usleep(50 * 1000);
       ret = check_done();
     }
   while (ret < 0);
@@ -333,7 +340,7 @@ void aio_test(void)
    * task end of the last test case -- especially the dangling SIGPOLL.
    */
 
-  usleep(500 * 1000);
+  usleep(50 * 1000);
 
   printf("AIO test case 2: Use LIO_WAIT for transfer complete\n");
   g_fildes = open(AIO_FILEPATH, O_RDWR | O_CREAT | O_TRUNC, 0666);
@@ -371,7 +378,7 @@ void aio_test(void)
    * task end of the last test case -- especially the dangling SIGPOLL.
    */
 
-  usleep(500 * 1000);
+  usleep(50 * 1000);
 
   printf("AIO test case 3: Use aio_suspend for transfer complete\n");
   g_fildes = open(AIO_FILEPATH, O_RDWR | O_CREAT | O_TRUNC, 0666);
@@ -439,7 +446,7 @@ void aio_test(void)
    * task end of the last test case -- especially the dangling SIGPOLL.
    */
 
-  usleep(500 * 1000);
+  usleep(50 * 1000);
 
   printf("AIO test case 4: Use individual signals for transfer complete\n");
   g_fildes = open(AIO_FILEPATH, O_RDWR | O_CREAT | O_TRUNC, 0666);
@@ -470,10 +477,14 @@ void aio_test(void)
       if (ret < 0)
         {
           int status = sigwaitinfo(&set, NULL);
+
           if (status < 0)
+
             {
               int errcode = errno;
+
               if (errcode == EINTR)
+
                 {
                   printf("  Interrupted by a signal)\n");
                 }
@@ -502,7 +513,7 @@ void aio_test(void)
    * task end of the last test case -- especially the dangling SIGPOLL.
    */
 
-  usleep(500 * 1000);
+  usleep(50 * 1000);
 
   printf("AIO test case 5:"
          " Use list complete signal for transfer complete\n");
@@ -538,10 +549,14 @@ void aio_test(void)
       if (ret < 0)
         {
           int status = sigwaitinfo(&set, NULL);
+
           if (status < 0)
+
             {
               int errcode = errno;
+
               if (errcode == EINTR)
+
                 {
                   printf("aio_test: Interrupted by a signal\n");
                 }
@@ -566,7 +581,7 @@ void aio_test(void)
    * task end of the last test case -- especially the dangling SIGPOLL.
    */
 
-  usleep(500 * 1000);
+  usleep(50 * 1000);
 
   printf("AIO test case 6: Cancel I/O by AIO control block\n");
   g_fildes = open(AIO_FILEPATH, O_RDWR | O_CREAT | O_TRUNC, 0666);
@@ -599,7 +614,7 @@ void aio_test(void)
 
   do
     {
-      usleep(500 * 1000);
+      usleep(50 * 1000);
       ret = check_done();
     }
   while (ret < 0);
@@ -613,7 +628,7 @@ void aio_test(void)
    * task end of the last test case -- especially the dangling SIGPOLL.
    */
 
-  usleep(500 * 1000);
+  usleep(50 * 1000);
 
   printf("AIO test case 7:Cancel I/O by file descriptor\n");
   g_fildes = open(AIO_FILEPATH, O_RDWR | O_CREAT | O_TRUNC, 0666);
@@ -646,12 +661,14 @@ void aio_test(void)
 
   do
     {
-      usleep(500 * 1000);
+      usleep(50 * 1000);
       ret = check_done();
     }
   while (ret < 0);
 
   sigprocmask(SIG_SETMASK, &oset, NULL);
+  close(g_fildes);
+  g_fildes = -1;
   printf("aio_test: Test completed successfully\n");
   return;
 

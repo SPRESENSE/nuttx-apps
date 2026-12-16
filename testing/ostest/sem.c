@@ -40,7 +40,8 @@
  * Private Data
  ****************************************************************************/
 
-static sem_t sem;
+static DEFINE_PER_CPU_BSS_BMP(sem_t, sem);
+#define sem this_cpu_var_bmp(sem)
 
 /****************************************************************************
  * Private Functions
@@ -166,9 +167,6 @@ void sem_test(void)
   pthread_addr_t result;
 #endif
   struct sched_param sparam;
-  int prio_min;
-  int prio_max;
-  int prio_mid;
   pthread_attr_t attr;
   int status;
 
@@ -184,11 +182,7 @@ void sem_test(void)
       printf("sem_test: pthread_attr_init failed, status=%d\n",  status);
     }
 
-  prio_min = sched_get_priority_min(SCHED_FIFO);
-  prio_max = sched_get_priority_max(SCHED_FIFO);
-  prio_mid = (prio_min + prio_max) / 2;
-
-  sparam.sched_priority = (prio_mid + prio_max) / 2;
+  sparam.sched_priority = PRIORITY + 10;
   status = pthread_attr_setschedparam(&attr, &sparam);
   if (status != OK)
     {
@@ -220,7 +214,7 @@ void sem_test(void)
       ASSERT(false);
     }
 
-  sparam.sched_priority = prio_mid;
+  sparam.sched_priority = PRIORITY;
   status = pthread_attr_setschedparam(&attr, &sparam);
   if (status != OK)
     {
@@ -260,7 +254,7 @@ void sem_test(void)
       ASSERT(false);
     }
 
-  sparam.sched_priority = (prio_min + prio_mid) / 2;
+  sparam.sched_priority = PRIORITY - 10;
   status = pthread_attr_setschedparam(&attr, &sparam);
   if (status != OK)
     {

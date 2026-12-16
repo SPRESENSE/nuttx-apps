@@ -42,8 +42,10 @@
  * Private Data
  ****************************************************************************/
 
-static pthread_mutex_t mutex;
-static pthread_cond_t  cond;
+static DEFINE_PER_CPU_BSS_BMP(pthread_mutex_t, mutex);
+#define mutex this_cpu_var_bmp(mutex)
+static DEFINE_PER_CPU_BSS_BMP(pthread_cond_t, cond);
+#define cond this_cpu_var_bmp(cond)
 
 /****************************************************************************
  * Private Functions
@@ -65,7 +67,7 @@ static void *thread_waiter(void *parameter)
       ASSERT(false);
     }
 
-  printf("thread_waiter: Starting 5 second wait for condition\n");
+  printf("thread_waiter: Starting 1 second wait for condition\n");
 
   status = clock_gettime(CLOCK_REALTIME, &ts);
   if (status != 0)
@@ -74,7 +76,7 @@ static void *thread_waiter(void *parameter)
       ASSERT(false);
     }
 
-  ts.tv_sec += 5;
+  ts.tv_sec += 1;
 
   /* The wait -- no-one is ever going to awaken us */
 

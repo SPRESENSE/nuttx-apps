@@ -73,8 +73,10 @@
  * Private Data
  ****************************************************************************/
 
-static mqd_t g_send_mqfd;
-static mqd_t g_recv_mqfd;
+static DEFINE_PER_CPU_BSS_BMP(mqd_t, g_send_mqfd);
+#define g_send_mqfd this_cpu_var_bmp(g_send_mqfd)
+static DEFINE_PER_CPU_BSS_BMP(mqd_t, g_recv_mqfd);
+#define g_recv_mqfd this_cpu_var_bmp(g_recv_mqfd)
 
 /****************************************************************************
  * Private Functions
@@ -114,9 +116,9 @@ static void *sender_thread(void *arg)
   g_send_mqfd = mq_open("timedmq", O_WRONLY | O_CREAT, 0666, &attr);
   if (g_send_mqfd == (mqd_t)-1)
     {
-        printf("sender_thread: ERROR mq_open failed\n");
-        ASSERT(false);
-        pthread_exit((pthread_addr_t)1);
+      printf("sender_thread: ERROR mq_open failed\n");
+      ASSERT(false);
+      pthread_exit((pthread_addr_t)1);
     }
 
   /* Fill in a test message buffer to send */
@@ -128,14 +130,16 @@ static void *sender_thread(void *arg)
   for (i = 0; i < TEST_SEND_NMSGS; i++)
     {
       struct timespec ts;
+
       status = clock_gettime(CLOCK_REALTIME, &ts);
+
       if (status != 0)
         {
           printf("sender_thread: ERROR clock_gettime failed\n");
           ASSERT(false);
         }
 
-      ts.tv_sec += 5;
+      ts.tv_sec += 1;
 
       /* The first TEST_SEND_NMSGS-1 send should succeed.  The last
        * one should fail with errno == ETIMEDOUT
@@ -230,13 +234,15 @@ static void *receiver_thread(void *arg)
     {
       struct timespec ts;
       int status = clock_gettime(CLOCK_REALTIME, &ts);
+
       if (status != 0)
+
         {
           printf("sender_thread: ERROR clock_gettime failed\n");
           ASSERT(false);
         }
 
-      ts.tv_sec += 5;
+      ts.tv_sec += 1;
 
       /* The first TEST_SEND_NMSGS-1 send should succeed.  The last
        * one should fail with errno == ETIMEDOUT
@@ -278,7 +284,7 @@ static void *receiver_thread(void *arg)
             {
               if (isprint(msg_buffer[j]))
                 {
-                 printf("receiver_thread: %2d %02x (%c) %02x (%c)\n",
+                  printf("receiver_thread: %2d %02x (%c) %02x (%c)\n",
                          j, TEST_MESSAGE[j], TEST_MESSAGE[j],
                          msg_buffer[j], msg_buffer[j]);
                 }

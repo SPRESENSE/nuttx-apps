@@ -94,8 +94,10 @@ static const struct i8sak_command_s g_i8sak_commands[] =
   {"acceptassoc", (CODE void *)i8sak_acceptassoc_cmd},
   {"assoc",       (CODE void *)i8sak_assoc_cmd},
   {"blaster",     (CODE void *)i8sak_blaster_cmd},
+  {"disassoc",    (CODE void *)i8sak_disassoc_cmd},
   {"get",         (CODE void *)i8sak_get_cmd},
   {"poll",        (CODE void *)i8sak_poll_cmd},
+  {"purge",       (CODE void *)i8sak_purge_cmd},
   {"regdump",     (CODE void *)i8sak_regdump_cmd},
   {"tracedump",   (CODE void *)i8sak_tracedump_cmd},
   {"reset",       (CODE void *)i8sak_reset_cmd},
@@ -890,12 +892,14 @@ static int i8sak_showusage(FAR const char *progname, int exitcode)
           "    acceptassoc [-h|e]\n"
           "    assoc [-h|p|e|s|w|r|t]\n"
           "    blaster [-h|q|f|p]\n"
+          "    disassoc [-h|i|l|r]\n"
           "    get [-h] parameter\n"
           "    poll [-h]\n"
+          "    purge [-h] handle\n"
           "    regdump [-h]\n"
           "    tracedump [-h]\n"
           "    reset [-h]\n"
-          "    scan [-h|p|a|e] minch-maxch\n"
+          "    scan [-h|p|a|e|o] minch-maxch\n"
           "    set [-h] param val\n"
           "    sniffer [-h|d]\n"
           "    startpan [-h|b|s] xx:xx\n"

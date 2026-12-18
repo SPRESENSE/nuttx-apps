@@ -62,6 +62,7 @@
 #endif
 
 #define I8SAK_MAX_IFNAME            12
+#define I8SAK_MAX_DEVICES           8
 
 #define I8SAK_DAEMONNAME_FMT        "i8sak_%s"
 #define I8SAK_DAEMONNAME_PREFIX_LEN 6
@@ -87,6 +88,15 @@ enum i8sak_cmd_e
   I8_CMD_TX,
   I8_CMD_BLASTER,
   I8_CMD_POLL,
+};
+
+/* A device associated by acceptassoc */
+
+struct i8sak_device_s
+{
+  bool used;
+  uint8_t eaddr[IEEE802154_EADDRSIZE];
+  uint8_t saddr[IEEE802154_SADDRSIZE];
 };
 
 struct i8sak_s
@@ -158,6 +168,10 @@ struct i8sak_s
 
   uint8_t next_saddr[IEEE802154_SADDRSIZE];
 
+  /* The devices that associated, to answer their orphan notifications */
+
+  struct i8sak_device_s devices[I8SAK_MAX_DEVICES];
+
   /* General payload field used for blaster/tx commands */
 
   uint8_t payload[IEEE802154_MAX_MAC_PAYLOAD_SIZE];
@@ -212,9 +226,13 @@ void i8sak_assoc_cmd       (FAR struct i8sak_s *i8sak,
                             int argc, FAR char *argv[]);
 void i8sak_blaster_cmd     (FAR struct i8sak_s *i8sak,
                             int argc, FAR char *argv[]);
+void i8sak_disassoc_cmd    (FAR struct i8sak_s *i8sak,
+                            int argc, FAR char *argv[]);
 void i8sak_get_cmd         (FAR struct i8sak_s *i8sak,
                             int argc, FAR char *argv[]);
 void i8sak_poll_cmd        (FAR struct i8sak_s *i8sak,
+                            int argc, FAR char *argv[]);
+void i8sak_purge_cmd       (FAR struct i8sak_s *i8sak,
                             int argc, FAR char *argv[]);
 void i8sak_regdump_cmd     (FAR struct i8sak_s *i8sak,
                             int argc, FAR char *argv[]);
@@ -232,6 +250,8 @@ void i8sak_startpan_cmd    (FAR struct i8sak_s *i8sak,
                             int argc, FAR char *argv[]);
 void i8sak_tx_cmd          (FAR struct i8sak_s *i8sak,
                             int argc, FAR char *argv[]);
+
+void i8sak_tx_purged(FAR struct i8sak_s *i8sak);
 
 /* Command background threads */
 

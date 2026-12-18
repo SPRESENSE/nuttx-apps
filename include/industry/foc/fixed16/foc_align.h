@@ -34,6 +34,11 @@
 #include "industry/foc/fixed16/foc_routine.h"
 #include "industry/foc/fixed16/foc_angle.h"
 
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
 /****************************************************************************
  * Public Type Definition
  ****************************************************************************/
@@ -62,6 +67,10 @@ struct foc_routine_align_cfg_b16_s
   struct foc_routine_align_cb_b16_s cb;           /* Align routine callbacks */
   b16_t                             volt;         /* Align voltage */
   int                               offset_steps; /* Offset alignment steps */
+#ifdef CONFIG_INDUSTRY_FOC_ALIGN_DIR
+  int                               dir_move_steps; /* Direction sweep: steps per 60 deg move (0 = 1047) */
+  int                               dir_hold_steps; /* Direction sweep: steps per hold (0 = 10) */
+#endif
 };
 
 /* Align routine final data */
@@ -77,5 +86,9 @@ struct foc_routine_aling_final_b16_s
  ****************************************************************************/
 
 extern struct foc_routine_ops_b16_s g_foc_routine_align_b16;
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* __INDUSTRY_FOC_FIXED16_FOC_ALIGN_H */

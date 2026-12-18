@@ -34,6 +34,11 @@
 #include "industry/foc/float/foc_handler.h"
 #include "industry/foc/foc_common.h"
 
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
 /****************************************************************************
  * Public Type Definition
  ****************************************************************************/
@@ -145,6 +150,11 @@ struct foc_hall_cfg_f32_s
 {
   FAR char *devpath;
   float     per;
+#ifdef CONFIG_INDUSTRY_FOC_ANGLE_HALL_EST
+  float     vel_min;    /* Interpolate the angle only above this
+                         * electrical speed (rad/s); 0 at any speed
+                         */
+#endif
 };
 #endif
 
@@ -159,13 +169,13 @@ extern struct foc_angle_ops_f32_s g_foc_angle_ol_f32;
 #endif
 
 #ifdef CONFIG_INDUSTRY_FOC_ANGLE_ONFO
-/* NFO oberver angle operations (float) */
+/* NFO observer angle operations (float) */
 
 extern struct foc_angle_ops_f32_s g_foc_angle_onfo_f32;
 #endif
 
 #ifdef CONFIG_INDUSTRY_FOC_ANGLE_OSMO
-/* SMO oberver angle operations (float) */
+/* SMO observer angle operations (float) */
 
 extern struct foc_angle_ops_f32_s g_foc_angle_osmo_f32;
 #endif
@@ -224,5 +234,9 @@ int foc_angle_dir_f32(FAR foc_angle_f32_t *h, float dir);
 int foc_angle_run_f32(FAR foc_angle_f32_t *h,
                       FAR struct foc_angle_in_f32_s *in,
                       FAR struct foc_angle_out_f32_s *out);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* __INDUSTRY_FOC_FLOAT_FOC_ANGLE_H */

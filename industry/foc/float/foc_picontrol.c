@@ -182,6 +182,14 @@ static void foc_control_cfg_f32(FAR foc_handler_f32_t *h, FAR void *cfg)
   /* Initialize FOC controller data */
 
   foc_init(&foc->data, &foc->cfg);
+
+  /* foc_init() clears the controller data, including the base voltage and
+   * the DQ vector magnitude limit derived from it. Invalidate the VBASE
+   * cache so that the next foc_control_input_set_f32() call restores them
+   * even when VBASE has not changed since the previous configuration.
+   */
+
+  foc->vbase_last = 0.0f;
 }
 
 /****************************************************************************
@@ -277,7 +285,7 @@ static void foc_control_voltage_run_f32(FAR foc_handler_f32_t *h,
   DEBUGASSERT(h->control);
   foc = h->control;
 
-  /* Get maximum possible voltage DQ vetor magnitude */
+  /* Get maximum possible voltage DQ vector magnitude */
 
   foc_vdq_mag_max_get(&foc->data, &mag_max);
 
@@ -340,7 +348,7 @@ static void foc_control_current_run_f32(FAR foc_handler_f32_t *h,
 
   foc_current_control(&foc->data, dq_ref, vdq_comp, &v_dq_ref);
 
-  /* Get maximum possible voltage DQ vetor magnitude */
+  /* Get maximum possible voltage DQ vector magnitude */
 
   foc_vdq_mag_max_get(&foc->data, &mag_max);
 

@@ -65,8 +65,9 @@ config TESTING_NET_UDP
 		Test UDP sockets of AF_INET and AF_INET6 on one port over the
 		loopback device: IPV6_V6ONLY (also on TCP sockets), the delivery
 		of IPv4 and IPv6 datagrams, EADDRINUSE from bind(), the
-		EPOLLOUT | EPOLLET events of a socket, and getsockname() and
-		getpeername() into a short buffer (cmocka_net_udp).
+		EPOLLOUT | EPOLLET events of a socket, getsockname() and
+		getpeername() into a short buffer, and getsockname() of a
+		connected socket that is not bound (cmocka_net_udp).
 
 config TESTING_NET_LOCAL
 	bool "Enable cmocka net local test"
@@ -119,6 +120,17 @@ config TESTING_NET_MCAST
 	depends on NET_SOCKOPTS && NET_LOOPBACK
 	depends on NET_IGMP || NET_MLD
 	default y
+
+config TESTING_NET_ICMP
+	bool "Enable cmocka net ICMP socket test"
+	depends on NET_ICMP_SOCKET || NET_ICMPv6_SOCKET
+	depends on NET_LOOPBACK && !DISABLE_PTHREAD
+	default y
+	---help---
+		Test raw ICMP and ICMPv6 sockets over the loopback device: poll()
+		on a socket that has never sent wakes up when a packet arrives,
+		and a failed send keeps the packets that are already queued
+		(cmocka_net_icmp).
 
 config TESTING_NET_RADIO
 	bool "Enable cmocka net radio socket test"

@@ -92,7 +92,7 @@ PROGNAME += cmocka_net_local_dgram
 CSRCS    += local/test_local_dgram_common.c local/test_local_dgram_connect.c \
             local/test_local_dgram_poll.c local/test_local_dgram_pollext.c \
             local/test_local_dgram_regress.c local/test_local_dgram_pair.c \
-            local/test_local_dgram_wait.c
+            local/test_local_dgram_wait.c local/test_local_dgram_follow.c
 endif
 
 ifeq ($(CONFIG_TESTING_NET_OTHERS),y)
@@ -115,6 +115,11 @@ ifeq ($(CONFIG_NET_MLD),y)
 CSRCS    += mcast/test_mcast_ipv6.c
 endif
 
+endif
+
+ifeq ($(CONFIG_TESTING_NET_ICMP),y)
+MAINSRC  += icmp/test_icmp.c
+PROGNAME += cmocka_net_icmp
 endif
 
 ifeq ($(CONFIG_TESTING_NET_RADIO),y)
@@ -161,6 +166,7 @@ MAINSRC  += igmpraw/test_igmpraw.c
 PROGNAME += cmocka_net_igmpraw
 CSRCS    += igmpraw/test_igmpraw_common.c igmpraw/test_igmpraw_recv.c
 CSRCS    += igmpraw/test_igmpraw_multi.c igmpraw/test_igmpraw_close.c
+CSRCS    += igmpraw/test_igmpraw_poll.c
 endif
 
 # One stack size per program: cmocka_net_local_dgram has its own

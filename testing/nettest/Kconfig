@@ -66,8 +66,10 @@ config TESTING_NET_UDP
 		loopback device: IPV6_V6ONLY (also on TCP sockets), the delivery
 		of IPv4 and IPv6 datagrams, EADDRINUSE from bind(), the
 		EPOLLOUT | EPOLLET events of a socket, getsockname() and
-		getpeername() into a short buffer, and getsockname() of a
-		connected socket that is not bound (cmocka_net_udp).
+		getpeername() into a short buffer, getsockname() of a connected
+		socket that is not bound, and a thread that binds a bound socket
+		again and again while another thread sends on it
+		(cmocka_net_udp).
 
 config TESTING_NET_LOCAL
 	bool "Enable cmocka net local test"
@@ -195,7 +197,10 @@ config TESTING_NET_IGMPRAW
 		the raw sockets return: the whole packet with its IP header, the
 		source address, which packets are delivered, a copy for each
 		socket, truncation, receivers that block, the unsupported
-		operations, and open() and close() while packets arrive.  No
-		host network setup is needed.
+		operations, and open() and close() while packets arrive.  The
+		send cases read what a raw socket sends from the TUN device:
+		the IPv4 header, the TTL options, the choice of the device
+		(with a second TUN device if TUN_NINTERFACES > 1) and the
+		errors.  No host network setup is needed.
 
 endif

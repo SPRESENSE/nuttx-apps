@@ -1,5 +1,5 @@
 ############################################################################
-# apps/netutils/nanopb/Make.defs
+# apps/testing/fs/opencreat/Makefile
 #
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -20,6 +20,17 @@
 #
 ############################################################################
 
-ifneq ($(CONFIG_NETUTILS_NANOPB),)
-CONFIGURED_APPS += $(APPDIR)/netutils/nanopb
-endif
+include $(APPDIR)/Make.defs
+
+# opencreat test built-in application info
+
+PROGNAME  = $(CONFIG_TESTING_OPEN_CREAT_PROGNAME)
+PRIORITY  = $(CONFIG_TESTING_OPEN_CREAT_PRIORITY)
+STACKSIZE = $(CONFIG_TESTING_OPEN_CREAT_STACKSIZE)
+MODULE    = $(CONFIG_TESTING_OPEN_CREAT)
+
+# opencreat test files
+
+MAINSRC = opencreat_main.c
+
+include $(APPDIR)/Application.mk

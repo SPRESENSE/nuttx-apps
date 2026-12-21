@@ -50,6 +50,7 @@ int main(int argc, FAR char *argv[])
     {
       TEST_UDP(test_udp_v6only_default),
       TEST_UDP(test_udp_v6only_mapped),
+      TEST_UDP(test_udp_v6only_mapped_long),
       TEST_UDP(test_udp_v6only_set0),
       TEST_UDP(test_udp_v6only_set1),
       TEST_UDP(test_udp_v6only_both),
@@ -81,6 +82,9 @@ int main(int argc, FAR char *argv[])
       TEST_UDP(test_udp_name_source4),
       TEST_UDP(test_udp_name_source6),
       TEST_UDP(test_udp_procfs_columns),
+#ifndef CONFIG_DISABLE_PTHREAD
+      TEST_UDP(test_udp_rebind_race),
+#endif
     };
 
   return cmocka_run_group_tests(udp_tests, NULL, NULL);

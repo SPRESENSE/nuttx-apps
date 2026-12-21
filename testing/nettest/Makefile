@@ -68,7 +68,7 @@ PROGNAME += cmocka_net_udp
 CSRCS    += udp/test_udp_common.c udp/test_udp_v6only.c
 CSRCS    += udp/test_udp_family.c udp/test_udp_bind.c
 CSRCS    += udp/test_udp_epoll.c udp/test_udp_name.c
-CSRCS    += udp/test_udp_procfs.c
+CSRCS    += udp/test_udp_procfs.c udp/test_udp_rebind.c
 endif
 
 ifeq ($(CONFIG_TESTING_NET_LOCAL),y)
@@ -167,6 +167,7 @@ PROGNAME += cmocka_net_igmpraw
 CSRCS    += igmpraw/test_igmpraw_common.c igmpraw/test_igmpraw_recv.c
 CSRCS    += igmpraw/test_igmpraw_multi.c igmpraw/test_igmpraw_close.c
 CSRCS    += igmpraw/test_igmpraw_poll.c
+CSRCS    += igmpraw/test_igmpraw_send.c
 endif
 
 # One stack size per program: cmocka_net_local_dgram has its own

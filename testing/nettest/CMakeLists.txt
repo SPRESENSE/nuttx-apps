@@ -86,7 +86,8 @@ if(CONFIG_TESTING_NET_TEST)
         ${CMAKE_CURRENT_LIST_DIR}/udp/test_udp_bind.c
         ${CMAKE_CURRENT_LIST_DIR}/udp/test_udp_epoll.c
         ${CMAKE_CURRENT_LIST_DIR}/udp/test_udp_name.c
-        ${CMAKE_CURRENT_LIST_DIR}/udp/test_udp_procfs.c)
+        ${CMAKE_CURRENT_LIST_DIR}/udp/test_udp_procfs.c
+        ${CMAKE_CURRENT_LIST_DIR}/udp/test_udp_rebind.c)
 
     nuttx_add_application(
       NAME
@@ -344,7 +345,8 @@ if(CONFIG_TESTING_NET_TEST)
         ${CMAKE_CURRENT_LIST_DIR}/igmpraw/test_igmpraw_recv.c
         ${CMAKE_CURRENT_LIST_DIR}/igmpraw/test_igmpraw_multi.c
         ${CMAKE_CURRENT_LIST_DIR}/igmpraw/test_igmpraw_close.c
-        ${CMAKE_CURRENT_LIST_DIR}/igmpraw/test_igmpraw_poll.c)
+        ${CMAKE_CURRENT_LIST_DIR}/igmpraw/test_igmpraw_poll.c
+        ${CMAKE_CURRENT_LIST_DIR}/igmpraw/test_igmpraw_send.c)
 
     nuttx_add_application(
       NAME

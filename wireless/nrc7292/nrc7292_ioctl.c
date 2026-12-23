@@ -33,6 +33,7 @@
 #include <math.h>
 #include <sys/ioctl.h>
 #include <arpa/inet.h>
+#include <net/route.h>
 
 #include <nuttx/net/usrsock.h>
 #include <nuttx/wireless/wireless.h>

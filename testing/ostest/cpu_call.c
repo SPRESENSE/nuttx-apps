@@ -25,20 +25,44 @@
  ****************************************************************************/
 
 #include <assert.h>
+#include <pthread.h>
 #include <semaphore.h>
 #include <stdbool.h>
 #include <stdio.h>
 
+#include <nuttx/hrtimer.h>
+#include <nuttx/nuttx.h>
+
 #include <nuttx/sched.h>
+
+/****************************************************************************
+ * Pre-processor Definitions
+ ****************************************************************************/
+
+#define CPU_CALL_STRESS_THREADS    CONFIG_NCPUS
+#define CPU_CALL_STRESS_LOOPS      500
+#define CPU_CALL_STRESS_TIMEOUT_MS 600000
 
 #if defined(CONFIG_SMP) && defined(CONFIG_BUILD_FLAT)
 
 /****************************************************************************
- * Private Data
+ * Private Types
  ****************************************************************************/
 
-static struct cpu_call_data_s g_call_data;
-static cpu_set_t g_cpuset;
+struct cpu_call_interrupt_s
+{
+  struct cpu_call_data_s data;
+  hrtimer_t              timer;
+  cpu_set_t              cpuset;
+  FAR sem_t             *sem;
+};
+
+struct cpu_call_stress_s
+{
+  hrtimer_t      timer;
+  cpu_set_t      cpuset;
+  volatile bool  done;
+};
 
 /****************************************************************************
  * Private Functions
@@ -52,28 +76,102 @@ static int cpu_call_func(void *arg)
   return OK;
 }
 
-static void wdg_wdentry(wdparm_t arg)
+static uint64_t cpu_call_stress_timeout(FAR const hrtimer_t *timer,
+                                        uint64_t expired)
 {
-  nxsched_cpu_call_init(&g_call_data, cpu_call_func, (FAR void *)arg);
-  nxsched_cpu_call_async(g_cpuset, &g_call_data);
+  FAR struct cpu_call_stress_s *stress =
+    container_of(timer, struct cpu_call_stress_s, timer);
+
+  if (!stress->done)
+    {
+      ASSERT(false);
+    }
+
+  return 0;
 }
 
-/****************************************************************************
- * Public Functions
- ****************************************************************************/
+static void *cpu_call_stress_thread(FAR void *arg)
+{
+  FAR struct cpu_call_stress_s *stress = arg;
+  sem_t sem;
+  int i;
 
-void cpu_call_test(void)
+  if (sem_init(&sem, 0, 0) != 0)
+    {
+      ASSERT(false);
+    }
+
+  for (i = 0; i < CPU_CALL_STRESS_LOOPS; i++)
+    {
+      nxsem_reset(&sem, 0);
+      nxsched_cpu_call(stress->cpuset, cpu_call_func, &sem);
+    }
+
+  sem_destroy(&sem);
+  return NULL;
+}
+
+static inline_function void cpu_call_stress_test(void)
+{
+  struct cpu_call_stress_s stress;
+  pthread_t threads[CPU_CALL_STRESS_THREADS];
+  int i;
+
+  CPU_ZERO(&stress.cpuset);
+  if (sched_getaffinity(0, sizeof(stress.cpuset), &stress.cpuset) < 0)
+    {
+      ASSERT(false);
+    }
+
+  printf("cpu_call_stress: start\n");
+  stress.done = false;
+  hrtimer_init(&stress.timer);
+  hrtimer_start(&stress.timer, cpu_call_stress_timeout,
+                (uint64_t)CPU_CALL_STRESS_TIMEOUT_MS * NSEC_PER_MSEC,
+                HRTIMER_MODE_REL);
+
+  for (i = 0; i < CPU_CALL_STRESS_THREADS; i++)
+    {
+      if (pthread_create(&threads[i], NULL,
+                         cpu_call_stress_thread, &stress) != 0)
+        {
+          ASSERT(false);
+        }
+    }
+
+  for (i = 0; i < CPU_CALL_STRESS_THREADS; i++)
+    {
+      if (pthread_join(threads[i], NULL) != 0)
+        {
+          ASSERT(false);
+        }
+    }
+
+  stress.done = true;
+  hrtimer_cancel(&stress.timer);
+  printf("cpu_call_stress: done\n");
+}
+
+static uint64_t cpu_call_interrupt_cb(FAR const hrtimer_t *timer,
+                                      uint64_t expired)
+{
+  FAR struct cpu_call_interrupt_s *interrupt =
+    container_of(timer, struct cpu_call_interrupt_s, timer);
+
+  nxsched_cpu_call_init(&interrupt->data, cpu_call_func, interrupt->sem);
+  nxsched_cpu_call_async(interrupt->cpuset, &interrupt->data);
+  return 0;
+}
+
+static inline_function void cpu_call_basic_test(void)
 {
   struct cpu_call_data_s call_data;
+  struct cpu_call_interrupt_s interrupt;
   sem_t sem;
   int cpucnt;
   int cpu;
   int value;
   int status;
-  struct wdog_s wdog =
-    {
-      0
-    };
 
   printf("cpu_call_test: Test start\n");
 
@@ -109,10 +207,10 @@ void cpu_call_test(void)
 
   printf("cpu_call_test: Call multi cpu, nowait\n");
 
-  sched_getaffinity(0, sizeof(cpu_set_t), &g_cpuset);
-  cpucnt = CPU_COUNT(&g_cpuset);
+  sched_getaffinity(0, sizeof(interrupt.cpuset), &interrupt.cpuset);
+  cpucnt = CPU_COUNT(&interrupt.cpuset);
 
-  nxsched_cpu_call_async(g_cpuset, &call_data);
+  nxsched_cpu_call_async(interrupt.cpuset, &call_data);
 
   for (cpu = 0; cpu < cpucnt; cpu++)
     {
@@ -126,8 +224,10 @@ void cpu_call_test(void)
 
   printf("cpu_call_test: Call in interrupt, wait\n");
 
-  memset(&wdog, 0, sizeof(wdog));
-  wd_start(&wdog, 0, wdg_wdentry, (wdparm_t)&sem);
+  interrupt.sem = &sem;
+  hrtimer_init(&interrupt.timer);
+  hrtimer_start(&interrupt.timer, cpu_call_interrupt_cb, 0,
+                HRTIMER_MODE_REL);
   for (cpu = 0; cpu < cpucnt; cpu++)
     {
       status = sem_wait(&sem);
@@ -138,9 +238,11 @@ void cpu_call_test(void)
         }
     }
 
+  hrtimer_cancel(&interrupt.timer);
+
   printf("cpu_call_test: Call multi cpu, wait\n");
 
-  nxsched_cpu_call(g_cpuset, cpu_call_func, &sem);
+  nxsched_cpu_call(interrupt.cpuset, cpu_call_func, &sem);
 
   sem_getvalue(&sem, &value);
   if (value != cpucnt)
@@ -150,6 +252,16 @@ void cpu_call_test(void)
     }
 
   sem_destroy(&sem);
+}
+
+/****************************************************************************
+ * Public Functions
+ ****************************************************************************/
+
+void cpu_call_test(void)
+{
+  cpu_call_basic_test();
+  cpu_call_stress_test();
 
   printf("cpu_call_test: Test success\n");
 }

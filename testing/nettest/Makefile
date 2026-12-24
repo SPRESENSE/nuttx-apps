@@ -113,6 +113,9 @@ endif
 
 ifeq ($(CONFIG_NET_MLD),y)
 CSRCS    += mcast/test_mcast_ipv6.c
+ifeq ($(CONFIG_NET_TUN),y)
+CSRCS    += mcast/test_mcast_mld.c
+endif
 endif
 
 endif
@@ -120,6 +123,9 @@ endif
 ifeq ($(CONFIG_TESTING_NET_ICMP),y)
 MAINSRC  += icmp/test_icmp.c
 PROGNAME += cmocka_net_icmp
+ifeq ($(CONFIG_NET_ICMPv6_SOCKET)$(CONFIG_NET_TUN)$(CONFIG_NET_SOCKOPTS),yyy)
+CSRCS    += icmp/test_icmp_exthdr.c
+endif
 endif
 
 ifeq ($(CONFIG_TESTING_NET_RADIO),y)

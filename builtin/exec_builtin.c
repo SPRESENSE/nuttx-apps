@@ -150,6 +150,44 @@ int exec_builtin(FAR const char *appname, FAR char * const *argv,
 
   if (param)
     {
+      /* Apply prlimit overrides on top of the builtin defaults */
+
+#ifndef CONFIG_NSH_DISABLE_PRLIMIT
+      if (param->prlimit.used)
+        {
+          if (param->prlimit.priority)
+            {
+              sched_getparam(0, &sched);
+              sched.sched_priority = param->prlimit.priority;
+              ret = posix_spawnattr_setschedparam(&attr, &sched);
+              if (ret != 0)
+                {
+                  goto errout_with_actions;
+                }
+            }
+
+          if (param->prlimit.stacksize)
+            {
+              ret = posix_spawnattr_setstacksize(&attr,
+                                                 param->prlimit.stacksize);
+              if (ret != 0)
+                {
+                  goto errout_with_actions;
+                }
+            }
+
+          if (param->prlimit.heapsize)
+            {
+              ret = posix_spawnattr_setheapsize(&attr,
+                                                param->prlimit.heapsize);
+              if (ret != 0)
+                {
+                  goto errout_with_actions;
+                }
+            }
+        }
+#endif
+
       /* Is input being redirected? */
 
       if (param->file_in)
@@ -209,6 +247,34 @@ int exec_builtin(FAR const char *appname, FAR char * const *argv,
             }
         }
 #endif
+
+      /* Is the error output being redirected? */
+
+      if (param->file_err)
+        {
+          /* Set up to close open redirfile and set to stderr (2) */
+
+          ret = posix_spawn_file_actions_addopen(&file_actions, 2,
+                                                 param->file_err,
+                                                 param->oflags_err, 0644);
+          if (ret != 0)
+            {
+              serr("ERROR: posix_spawn_file_actions_addopen failed: %d\n",
+                   ret);
+              goto errout_with_actions;
+            }
+        }
+      else if (param->fd_err != -1)
+        {
+          ret = posix_spawn_file_actions_adddup2(&file_actions,
+                                                 param->fd_err, 2);
+          if (ret != 0)
+            {
+              serr("ERROR: posix_spawn_file_actions_adddup2 failed: %d\n",
+                   ret);
+              goto errout_with_actions;
+            }
+        }
     }
 
 #ifdef CONFIG_LIBC_EXECFUNCS

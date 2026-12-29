@@ -29,7 +29,7 @@ if(CONFIG_TESTING_OSTEST)
   endif()
 
   if(CONFIG_ENABLE_ALL_SIGNALS)
-    list(APPEND SRCS sighand.c signest.c)
+    list(APPEND SRCS sighand.c siginfo.c signest.c)
   endif()
 
   if(NOT CONFIG_DISABLE_ALL_SIGNALS)
@@ -44,6 +44,10 @@ if(CONFIG_TESTING_OSTEST)
     if(CONFIG_SIG_SIGKILL_ACTION)
       list(APPEND SRCS suspend.c)
     endif()
+  endif()
+
+  if(CONFIG_SIG_SIGKILL_ACTION)
+    list(APPEND SRCS sigkill.c)
   endif()
 
   if(CONFIG_ARCH_FPU)
@@ -208,6 +212,15 @@ if(CONFIG_TESTING_OSTEST)
 
   if(CONFIG_BUILD_FLAT)
     list(APPEND SRCS wdog.c spinlock.c hrtimer.c)
+  endif()
+
+  # The test sees the memory of the kernel, which works only in a flat build
+
+  if(CONFIG_BUILD_FLAT
+     AND CONFIG_MM_TASK_HEAP
+     AND CONFIG_PIPES
+     AND NOT CONFIG_DEV_FIFO_SIZE EQUAL 0)
+    list(APPEND SRCS task_heap.c)
   endif()
 
   set(OSTEST_SRCS ostest_main.c ${SRCS})

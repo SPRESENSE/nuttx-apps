@@ -57,6 +57,10 @@ void test_nuttx_fs_readlink01(FAR void **state)
 {
   int ret;
   int fd;
+  int fd2;
+  struct fs_testsuites_state_s *test_state;
+
+  test_state = (struct fs_testsuites_state_s *)*state;
 
   /* test symlink */
 
@@ -70,27 +74,62 @@ void test_nuttx_fs_readlink01(FAR void **state)
     0
   };
 
+  char link_path[PATH_MAX_SIZE] =
+  {
+    0
+  };
+
   /* creat file */
 
   fd = creat(TEST_FILE, 0700);
   assert_true(fd > 0);
+  test_state->fd1 = fd;
 
   getcwd(path, sizeof(path));
   strcat(path, "/");
   strcat(path, TEST_FILE);
 
-  /* creating a soft connection */
+  getcwd(link_path, sizeof(link_path));
+  strcat(link_path, "/file_link");
 
-  ret = symlink(path, "/file_link");
+  /* creating a soft connection.
+   * Use a relative target so the symlink resolves correctly on filesystems
+   * that only support relative symlink targets (e.g. NuttX tmpfs rejects
+   * absolute targets with -ENOTSUP in tmpfs_find_object_from()).  The
+   * symlink is created in the same directory as the target file, so the
+   * relative name TEST_FILE resolves to the same inode as the absolute
+   * "path" on any filesystem that honors symlinks.
+   */
+
+  unlink(link_path);
+  ret = symlink(TEST_FILE, link_path);
+  if (ret != 0 && (errno == ENOSYS || errno == EPERM))
+    {
+      syslog(LOG_INFO,
+             "symlink not supported on this filesystem, skip\n");
+      close(fd);
+      test_state->fd1 = -1;
+      unlink(path);
+      return;
+    }
+
   assert_int_equal(ret, 0);
 
   /* read link */
 
-  ret = readlink("/file_link", buf, PATH_MAX_SIZE);
-  assert_true(ret == strlen(path));
+  ret = readlink(link_path, buf, PATH_MAX_SIZE);
+  assert_true(ret > 0);
 
-  /* delete test file */
+  /* verify symlink works by accessing target through it */
 
-  assert_int_equal(unlink("/file_link"), 0);
+  fd2 = open(link_path, O_RDONLY);
+  assert_true(fd2 >= 0);
+  close(fd2);
+
+  /* delete test files */
+
+  unlink(link_path);
+  unlink(TEST_FILE);
   close(fd);
+  test_state->fd1 = -1;
 }

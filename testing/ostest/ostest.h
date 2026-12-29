@@ -245,9 +245,17 @@ bool sigset_isequal(FAR const sigset_t *left, FAR const sigset_t *right);
 
 void sighand_test(void);
 
+/* siginfo.c ****************************************************************/
+
+void siginfo_test(void);
+
 /* signest.c ****************************************************************/
 
 void signest_test(void);
+
+/* sigkill.c ****************************************************************/
+
+void sigkill_test(void);
 
 /* suspend.c ****************************************************************/
 
@@ -371,6 +379,13 @@ void idletask_test(void);
 /* spinlock.c ***************************************************************/
 
 void spinlock_test(void);
+
+/* task_heap.c **************************************************************/
+
+#if defined(CONFIG_BUILD_FLAT) && defined(CONFIG_PIPES) && \
+    defined(CONFIG_MM_TASK_HEAP) && CONFIG_DEV_FIFO_SIZE > 0
+void task_heap_test(void);
+#endif
 
 /* perf_gettime.c ***********************************************************/
 

@@ -38,7 +38,7 @@ CSRCS += poll_close.c
 endif
 
 ifeq ($(CONFIG_ENABLE_ALL_SIGNALS),y)
-CSRCS += sighand.c signest.c
+CSRCS += sighand.c siginfo.c signest.c
 endif
 
 ifneq ($(CONFIG_DISABLE_ALL_SIGNALS),y)
@@ -55,6 +55,10 @@ ifeq ($(CONFIG_SIG_SIGSTOP_ACTION),y)
 ifeq ($(CONFIG_SIG_SIGKILL_ACTION),y)
 CSRCS += suspend.c
 endif
+endif
+
+ifeq ($(CONFIG_SIG_SIGKILL_ACTION),y)
+CSRCS += sigkill.c
 endif
 
 ifeq ($(CONFIG_ARCH_FPU),y)
@@ -221,6 +225,14 @@ endif
 
 ifeq ($(CONFIG_BUILD_FLAT),y)
 CSRCS += wdog.c spinlock.c hrtimer.c
+endif
+
+# The test sees the memory of the kernel, which works only in a flat build
+
+ifeq ($(CONFIG_BUILD_FLAT)$(CONFIG_MM_TASK_HEAP)$(CONFIG_PIPES),yyy)
+ifneq ($(CONFIG_DEV_FIFO_SIZE),0)
+CSRCS += task_heap.c
+endif
 endif
 
 include $(APPDIR)/Application.mk

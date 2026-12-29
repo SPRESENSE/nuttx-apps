@@ -58,6 +58,9 @@ if(CONFIG_TESTING_NET_TEST)
 
     if(CONFIG_NET_IPv4 AND CONFIG_NET_TCP_WRITE_BUFFERS)
       list(APPEND SRCS ${CMAKE_CURRENT_LIST_DIR}/tcp/test_tcp_sndtimeo.c)
+      if(CONFIG_NET_UDP)
+        list(APPEND SRCS ${CMAKE_CURRENT_LIST_DIR}/tcp/test_tcp_pollout.c)
+      endif()
     endif()
 
     nuttx_add_application(
@@ -111,7 +114,8 @@ if(CONFIG_TESTING_NET_TEST)
         ${CMAKE_CURRENT_LIST_DIR}/local/test_local_scm_rights.c)
 
     if(CONFIG_NET_LOCAL_STREAM)
-      list(APPEND SRCS ${CMAKE_CURRENT_LIST_DIR}/local/test_local_listen.c)
+      list(APPEND SRCS ${CMAKE_CURRENT_LIST_DIR}/local/test_local_listen.c
+           ${CMAKE_CURRENT_LIST_DIR}/local/test_local_pollhup.c)
     endif()
 
     if(CONFIG_NET_LOCAL_STREAM AND CONFIG_NET_SOCKOPTS)
@@ -332,11 +336,58 @@ if(CONFIG_TESTING_NET_TEST)
     set(SRCS
         ${CMAKE_CURRENT_LIST_DIR}/tun/test_tun.c
         ${CMAKE_CURRENT_LIST_DIR}/tun/test_tun_tcp.c
-        ${CMAKE_CURRENT_LIST_DIR}/tun/test_tun_signal.c)
+        ${CMAKE_CURRENT_LIST_DIR}/tun/test_tun_signal.c
+        ${CMAKE_CURRENT_LIST_DIR}/tun/test_tun_fin.c
+        ${CMAKE_CURRENT_LIST_DIR}/tun/test_tun_neigh.c
+        ${CMAKE_CURRENT_LIST_DIR}/tun/test_tun_unread.c)
 
     nuttx_add_application(
       NAME
       cmocka_net_tun
+      PRIORITY
+      ${CONFIG_TESTING_NET_TEST_PRIORITY}
+      STACKSIZE
+      ${CONFIG_TESTING_NET_TEST_STACKSIZE}
+      MODULE
+      ${CONFIG_TESTING_NET_TEST}
+      DEPENDS
+      cmocka
+      SRCS
+      ${SRCS})
+  endif()
+
+  if(CONFIG_TESTING_NET_BINDTODEV)
+    set(SRCS
+        ${CMAKE_CURRENT_LIST_DIR}/bindtodev/test_bindtodev.c
+        ${CMAKE_CURRENT_LIST_DIR}/bindtodev/test_bindtodev_common.c
+        ${CMAKE_CURRENT_LIST_DIR}/bindtodev/test_bindtodev_connect.c
+        ${CMAKE_CURRENT_LIST_DIR}/bindtodev/test_bindtodev_tcp.c
+        ${CMAKE_CURRENT_LIST_DIR}/bindtodev/test_bindtodev_udp.c)
+
+    nuttx_add_application(
+      NAME
+      cmocka_net_bindtodev
+      PRIORITY
+      ${CONFIG_TESTING_NET_TEST_PRIORITY}
+      STACKSIZE
+      ${CONFIG_TESTING_NET_TEST_STACKSIZE}
+      MODULE
+      ${CONFIG_TESTING_NET_TEST}
+      DEPENDS
+      cmocka
+      SRCS
+      ${SRCS})
+  endif()
+
+  if(CONFIG_TESTING_NET_USRSOCK)
+    set(SRCS
+        ${CMAKE_CURRENT_LIST_DIR}/usrsock/test_usrsock.c
+        ${CMAKE_CURRENT_LIST_DIR}/usrsock/test_usrsock_common.c
+        ${CMAKE_CURRENT_LIST_DIR}/usrsock/test_usrsock_poll.c)
+
+    nuttx_add_application(
+      NAME
+      cmocka_net_usrsock
       PRIORITY
       ${CONFIG_TESTING_NET_TEST_PRIORITY}
       STACKSIZE

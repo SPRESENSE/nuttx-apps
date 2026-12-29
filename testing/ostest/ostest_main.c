@@ -419,6 +419,15 @@ static int user_main(int argc, char *argv[])
   check_test_memory_usage();
 #endif
 
+#if defined(CONFIG_BUILD_FLAT) && defined(CONFIG_PIPES) && \
+    defined(CONFIG_MM_TASK_HEAP) && CONFIG_DEV_FIFO_SIZE > 0
+  /* Memory of the kernel must not be in the heap of a task */
+
+  printf("\nuser_main: task heap test\n");
+  task_heap_test();
+  check_test_memory_usage();
+#endif
+
   /* Top of test loop */
 
 #if CONFIG_TESTING_OSTEST_LOOPS > 1
@@ -716,6 +725,17 @@ static int user_main(int argc, char *argv[])
       printf("\nuser_main: nested signal handler test\n");
       signest_test();
       check_test_memory_usage();
+
+      printf("\nuser_main: siginfo test\n");
+      siginfo_test();
+      check_test_memory_usage();
+
+#if defined(CONFIG_SIG_SIGKILL_ACTION) && \
+    (!defined(CONFIG_BUILD_KERNEL) || defined(CONFIG_ARCH_HAVE_FORK))
+      printf("\nuser_main: SIGKILL in a signal handler test\n");
+      sigkill_test();
+      check_test_memory_usage();
+#endif
 
 #ifndef CONFIG_DISABLE_POSIX_TIMERS
       /* Verify posix timers (with SIGEV_SIGNAL) */

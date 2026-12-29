@@ -58,6 +58,9 @@ endif
 
 ifeq ($(CONFIG_NET_IPv4)$(CONFIG_NET_TCP_WRITE_BUFFERS),yy)
 CSRCS    += tcp/test_tcp_sndtimeo.c
+ifeq ($(CONFIG_NET_UDP),y)
+CSRCS    += tcp/test_tcp_pollout.c
+endif
 endif
 
 endif
@@ -76,7 +79,7 @@ MAINSRC  += local/test_local.c
 PROGNAME += cmocka_net_local
 CSRCS    += local/test_local_common.c local/test_local_scm_rights.c
 ifeq ($(CONFIG_NET_LOCAL_STREAM),y)
-CSRCS    += local/test_local_listen.c
+CSRCS    += local/test_local_listen.c local/test_local_pollhup.c
 endif
 ifeq ($(CONFIG_NET_LOCAL_STREAM)$(CONFIG_NET_SOCKOPTS),yy)
 CSRCS    += local/test_local_accept.c
@@ -164,7 +167,22 @@ endif
 ifeq ($(CONFIG_TESTING_NET_TUN),y)
 MAINSRC  += tun/test_tun.c
 PROGNAME += cmocka_net_tun
-CSRCS    += tun/test_tun_tcp.c tun/test_tun_signal.c
+CSRCS    += tun/test_tun_tcp.c tun/test_tun_signal.c tun/test_tun_fin.c
+CSRCS    += tun/test_tun_neigh.c tun/test_tun_unread.c
+endif
+
+ifeq ($(CONFIG_TESTING_NET_BINDTODEV),y)
+MAINSRC  += bindtodev/test_bindtodev.c
+PROGNAME += cmocka_net_bindtodev
+CSRCS    += bindtodev/test_bindtodev_common.c
+CSRCS    += bindtodev/test_bindtodev_connect.c
+CSRCS    += bindtodev/test_bindtodev_tcp.c bindtodev/test_bindtodev_udp.c
+endif
+
+ifeq ($(CONFIG_TESTING_NET_USRSOCK),y)
+MAINSRC  += usrsock/test_usrsock.c
+PROGNAME += cmocka_net_usrsock
+CSRCS    += usrsock/test_usrsock_common.c usrsock/test_usrsock_poll.c
 endif
 
 ifeq ($(CONFIG_TESTING_NET_IGMPRAW),y)

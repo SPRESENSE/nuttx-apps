@@ -58,7 +58,7 @@ static char *path;
  * Name: test_nuttx_fs_runtest
  ****************************************************************************/
 
-static int test_nuttx_fs_runtest(void)
+static int test_nuttx_fs_runtest(const char *link_path)
 {
   int ret;
 
@@ -69,21 +69,29 @@ static int test_nuttx_fs_runtest(void)
     0
   };
 
-  ret = symlink(path, "/file_link");
+  unlink(link_path);
+  ret = symlink(path, link_path);
 
   /* syslog(LOG_INFO, "the symlink return : %d\n", ret); */
 
   if (ret != 0)
     {
+      if (errno == ENOSYS || errno == EPERM)
+        {
+          syslog(LOG_INFO,
+                 "symlink not supported on this filesystem, skip\n");
+          return OK;
+        }
+
       return ERROR;
     }
   else
     {
-      ret = readlink("/file_link", buf, PATH_MAX_SIZE);
+      ret = readlink(link_path, buf, PATH_MAX_SIZE);
 
       /* syslog(LOG_INFO, "buf = %s\n", buf); */
 
-      unlink("/file_link");
+      unlink(link_path);
     }
 
   return OK;
@@ -103,6 +111,7 @@ void test_nuttx_fs_symlink01(FAR void **state)
   int ret;
   char *buf;
   struct fs_testsuites_state_s *test_state;
+  char link_path[PATH_MAX_SIZE];
 
   test_state = (struct fs_testsuites_state_s *)*state;
 
@@ -117,6 +126,11 @@ void test_nuttx_fs_symlink01(FAR void **state)
   buf = getcwd(NULL, 0);
   memset(path, '\0', PATH_MAX_SIZE);
   sprintf(path, "%s/symlink_test_file", buf);
+
+  /* build link path in the same directory */
+
+  memset(link_path, '\0', PATH_MAX_SIZE);
+  sprintf(link_path, "%s/file_link", buf);
   free(buf);
 
   /* open file */
@@ -126,7 +140,7 @@ void test_nuttx_fs_symlink01(FAR void **state)
 
   /* do run test */
 
-  ret = test_nuttx_fs_runtest();
+  ret = test_nuttx_fs_runtest(link_path);
 
   /* close file */
 

@@ -84,6 +84,7 @@ void test_nuttx_fs_rmdir01(FAR void **state)
   };
 
   unsigned long long size;
+
   size = cm_get_partition_available_size();
   if (size == (unsigned long long)-1)
     {
@@ -358,7 +359,7 @@ void test_nuttx_fs_rmdir03(FAR void **state)
   int status;
   DIR *dir = NULL;
   char str[5];
-  char buf[20] =
+  char buf[PATH_MAX] =
   {
     0
   };
@@ -366,6 +367,7 @@ void test_nuttx_fs_rmdir03(FAR void **state)
   struct dirent *ptr;
 
   unsigned long long size;
+
   size = cm_get_partition_available_size();
   if (size == (unsigned long long)-1)
     {
@@ -393,7 +395,7 @@ void test_nuttx_fs_rmdir03(FAR void **state)
           assert_int_equal(status, 0);
         }
 
-      getcwd(buf, sizeof(buf));
+      assert_non_null(getcwd(buf, sizeof(buf)));
 
       /* open directory */
 

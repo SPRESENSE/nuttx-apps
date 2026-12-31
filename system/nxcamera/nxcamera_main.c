@@ -315,7 +315,7 @@ static int nxcamera_cmd_input(FAR struct nxcamera_s *pcam, FAR char *parg)
  *   Usage: output <path> [nframes]
  *
  *   - /dev/fbN          : display to framebuffer (default)
- *   - file.jpg/.jpeg    : image mode, saves 1 frame (nframes ignored)
+ *   - file.jpg/.jpeg    : image mode, saves 1 frame (or nframes if given)
  *   - file.mjpeg/.yuv/… : video mode, nframes (0/omitted=unlimited)
  *
  ****************************************************************************/
@@ -327,6 +327,7 @@ static int nxcamera_cmd_output(FAR struct nxcamera_s *pcam, FAR char *parg)
   FAR char *ext;
   FAR char *space;
   bool     isimage = false;
+  bool     has_nframes = false;
 
   /* Parse optional frame count after the path */
 
@@ -336,6 +337,7 @@ static int nxcamera_cmd_output(FAR struct nxcamera_s *pcam, FAR char *parg)
     {
       *space = '\0';
       pcam->max_frames = (uint32_t)atoi(space + 1);
+      has_nframes = true;
     }
 
   /* First try to open the device directly */
@@ -369,9 +371,7 @@ static int nxcamera_cmd_output(FAR struct nxcamera_s *pcam, FAR char *parg)
 
       ret = nxcamera_setfile(pcam, parg, isimage);
 
-      /* Image files (.jpg/.jpeg) always save exactly 1 frame */
-
-      if (isimage)
+      if (isimage && !has_nframes)
         {
           pcam->max_frames = 1;
         }
@@ -529,7 +529,7 @@ static int nxcamera_cmd_query(FAR struct nxcamera_s *pcam, FAR char *parg)
   else
     {
       printf("%s: min=%" PRId32 " max=%" PRId32
-             " step=%" PRIu32 " default=%" PRId32 "\n",
+             " step=%" PRId32 " default=%" PRId32 "\n",
              name, qctrl.minimum, qctrl.maximum,
              qctrl.step, qctrl.default_value);
     }

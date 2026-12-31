@@ -115,7 +115,8 @@ if(CONFIG_TESTING_NET_TEST)
 
     if(CONFIG_NET_LOCAL_STREAM)
       list(APPEND SRCS ${CMAKE_CURRENT_LIST_DIR}/local/test_local_listen.c
-           ${CMAKE_CURRENT_LIST_DIR}/local/test_local_pollhup.c)
+           ${CMAKE_CURRENT_LIST_DIR}/local/test_local_pollhup.c
+           ${CMAKE_CURRENT_LIST_DIR}/local/test_local_recv.c)
     endif()
 
     if(CONFIG_NET_LOCAL_STREAM AND CONFIG_NET_SOCKOPTS)
@@ -290,6 +291,42 @@ if(CONFIG_TESTING_NET_TEST)
       ${CONFIG_TESTING_NET_TEST}
       DEPENDS
       cmocka
+      SRCS
+      ${SRCS})
+  endif()
+
+  if(CONFIG_TESTING_NET_HTTP)
+    set(SRCS ${CMAKE_CURRENT_LIST_DIR}/http/test_http.c)
+    set(DEPS cmocka)
+
+    if(CONFIG_NETUTILS_WEBCLIENT)
+      list(APPEND SRCS ${CMAKE_CURRENT_LIST_DIR}/http/test_webclient.c)
+    endif()
+
+    if(CONFIG_NETUTILS_HTTPSERVER)
+      list(APPEND SRCS ${CMAKE_CURRENT_LIST_DIR}/http/test_server.c)
+    endif()
+
+    if(CONFIG_NETUTILS_HTTPSERVER_TLS)
+      list(APPEND SRCS ${CMAKE_CURRENT_LIST_DIR}/http/test_server_tls.c)
+      list(APPEND DEPS mbedtls)
+    endif()
+
+    if(CONFIG_NETUTILS_HTTPSERVER_MULTIPART)
+      list(APPEND SRCS ${CMAKE_CURRENT_LIST_DIR}/http/test_multipart.c)
+    endif()
+
+    nuttx_add_application(
+      NAME
+      cmocka_net_http
+      PRIORITY
+      ${CONFIG_TESTING_NET_TEST_PRIORITY}
+      STACKSIZE
+      ${CONFIG_TESTING_NET_TEST_STACKSIZE}
+      MODULE
+      ${CONFIG_TESTING_NET_TEST}
+      DEPENDS
+      ${DEPS}
       SRCS
       ${SRCS})
   endif()

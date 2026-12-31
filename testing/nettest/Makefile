@@ -80,6 +80,7 @@ PROGNAME += cmocka_net_local
 CSRCS    += local/test_local_common.c local/test_local_scm_rights.c
 ifeq ($(CONFIG_NET_LOCAL_STREAM),y)
 CSRCS    += local/test_local_listen.c local/test_local_pollhup.c
+CSRCS    += local/test_local_recv.c
 endif
 ifeq ($(CONFIG_NET_LOCAL_STREAM)$(CONFIG_NET_SOCKOPTS),yy)
 CSRCS    += local/test_local_accept.c
@@ -128,6 +129,23 @@ MAINSRC  += icmp/test_icmp.c
 PROGNAME += cmocka_net_icmp
 ifeq ($(CONFIG_NET_ICMPv6_SOCKET)$(CONFIG_NET_TUN)$(CONFIG_NET_SOCKOPTS),yyy)
 CSRCS    += icmp/test_icmp_exthdr.c
+endif
+endif
+
+ifeq ($(CONFIG_TESTING_NET_HTTP),y)
+MAINSRC  += http/test_http.c
+PROGNAME += cmocka_net_http
+ifneq ($(CONFIG_NETUTILS_WEBCLIENT),)
+CSRCS    += http/test_webclient.c
+endif
+ifneq ($(CONFIG_NETUTILS_HTTPSERVER),)
+CSRCS    += http/test_server.c
+endif
+ifeq ($(CONFIG_NETUTILS_HTTPSERVER_TLS),y)
+CSRCS    += http/test_server_tls.c
+endif
+ifeq ($(CONFIG_NETUTILS_HTTPSERVER_MULTIPART),y)
+CSRCS    += http/test_multipart.c
 endif
 endif
 

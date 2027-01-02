@@ -44,6 +44,8 @@
  * Pre-processor Definitions
  ****************************************************************************/
 
+#define SPORADIC_MAXREPL 8
+
 #define PRIO_LOW1     20
 #define PRIO_LOW2     30
 #define PRIO_MID      100
@@ -55,32 +57,29 @@
 #define PRIO_LO_NDX   1
 
 /****************************************************************************
- * Private Data
+ * Private Types
  ****************************************************************************/
 
-static DEFINE_PER_CPU_BSS_BMP(sem_t, g_sporadic_sem);
-#define g_sporadic_sem this_cpu_var_bmp(g_sporadic_sem)
-static DEFINE_PER_CPU_BSS_BMP(time_t, g_start_time);
-#define g_start_time this_cpu_var_bmp(g_start_time)
-
-/* These counters are incremented approximately once per millisecond by the
- * sporadic threads to provide a rough estimate of the time spent by each
- * thread in each state.
+/* Shared state between the controller and the two sporadic worker
+ * threads.  Lives on the stack of sporadic_test_case(); the worker
+ * threads are always joined before that frame returns.
  */
 
-typedef int32_t sporadic2_ms_cnt1_t[2];
-static DEFINE_PER_CPU_BMP(sporadic2_ms_cnt1_t, g_ms_cnt1) =
+struct sporadic_shared_s
 {
-  0, 0
+  sem_t sem;
+  time_t start_time;
 };
-#define g_ms_cnt1 this_cpu_var_bmp(g_ms_cnt1)
 
-typedef int32_t sporadic2_ms_cnt2_t[2];
-static DEFINE_PER_CPU_BMP(sporadic2_ms_cnt2_t, g_ms_cnt2) =
+/* Per-worker argument passed to sporadic_func().  The counter array
+ * indexes are PRIO_HI_NDX and PRIO_LO_NDX.
+ */
+
+struct sporadic_arg_s
 {
-  0, 0
+  FAR struct sporadic_shared_s *shared;
+  FAR int32_t *counter;
 };
-#define g_ms_cnt2 this_cpu_var_bmp(g_ms_cnt2)
 
 /****************************************************************************
  * Private Functions
@@ -107,7 +106,7 @@ static void my_mdelay(unsigned int milliseconds)
 
 static FAR void *sporadic_func(FAR void *parameter)
 {
-  FAR int32_t *counter = (FAR void *)parameter;
+  FAR struct sporadic_arg_s *arg = parameter;
   struct sched_param param;
   time_t last;
   time_t now;
@@ -122,11 +121,11 @@ static FAR void *sporadic_func(FAR void *parameter)
 
   pthread_setcanceltype(PTHREAD_CANCEL_ASYNCHRONOUS, NULL);
 
-  while (sem_wait(&g_sporadic_sem) < 0)
+  while (sem_wait(&arg->shared->sem) < 0)
     {
     }
 
-  last  = g_start_time;
+  last = arg->shared->start_time;
 
   for (; ; )
     {
@@ -163,7 +162,7 @@ static FAR void *sporadic_func(FAR void *parameter)
               ndx = PRIO_LO_NDX;
             }
 
-          counter[ndx]++;
+          arg->counter[ndx]++;
           now = time(NULL);
         }
       while (now == last && prio == param.sched_priority);
@@ -173,8 +172,13 @@ static FAR void *sporadic_func(FAR void *parameter)
     }
 }
 
-static void sporadic_test_case(int32_t budget_1_ns, int32_t budget_2_ns)
+static void sporadic_test_case(int32_t budget_1_ns, int32_t budget_2_ns,
+                               FAR int32_t ms_cnt1[2],
+                               FAR int32_t ms_cnt2[2])
 {
+  struct sporadic_shared_s shared;
+  struct sporadic_arg_s arg1;
+  struct sporadic_arg_s arg2;
   pthread_t sporadic_thread1 = (pthread_t)0;
   pthread_t sporadic_thread2 = (pthread_t)0;
 #ifdef SDCC
@@ -186,18 +190,17 @@ static void sporadic_test_case(int32_t budget_1_ns, int32_t budget_2_ns)
   pthread_attr_t attr;
   int ret;
 
-#if CONFIG_SCHED_SPORADIC_MAXREPL < 5
-  printf("sporadic_test: CONFIG_SCHED_SPORADIC_MAXREPL is small: %d\n",
-         CONFIG_SCHED_SPORADIC_MAXREPL);
-  printf("  -- There will some errors in the replenishment interval\n");
-#endif
+  /* Initialize worker-thread milliseconds-counters */
 
-  /* Initialize global worker-thread milliseconds-counters */
+  ms_cnt1[PRIO_HI_NDX] = 0;
+  ms_cnt1[PRIO_LO_NDX] = 0;
+  ms_cnt2[PRIO_HI_NDX] = 0;
+  ms_cnt2[PRIO_LO_NDX] = 0;
 
-  g_ms_cnt1[PRIO_HI_NDX] = 0;
-  g_ms_cnt1[PRIO_LO_NDX] = 0;
-  g_ms_cnt2[PRIO_HI_NDX] = 0;
-  g_ms_cnt2[PRIO_LO_NDX] = 0;
+  arg1.shared  = &shared;
+  arg1.counter = ms_cnt1;
+  arg2.shared  = &shared;
+  arg2.counter = ms_cnt2;
 
   ret = sched_getparam(0, &myparam);
   if (ret != OK)
@@ -226,7 +229,7 @@ static void sporadic_test_case(int32_t budget_1_ns, int32_t budget_2_ns)
 
   /* This semaphore will prevent anything from running until we are ready */
 
-  sem_init(&g_sporadic_sem, 0, 0);
+  sem_init(&shared.sem, 0, 0);
 
   /* Start a sporadic thread, with the following parameters: */
 
@@ -245,7 +248,8 @@ static void sporadic_test_case(int32_t budget_1_ns, int32_t budget_2_ns)
   sparam.sched_ss_repl_period.tv_nsec = REPL_INTERVAL;
   sparam.sched_ss_init_budget.tv_sec  = 0;
   sparam.sched_ss_init_budget.tv_nsec = budget_1_ns;
-  sparam.sched_ss_max_repl            = CONFIG_SCHED_SPORADIC_MAXREPL;
+  sparam.sched_ss_max_repl            =
+    MIN(SPORADIC_MAXREPL, CONFIG_SCHED_SPORADIC_MAXREPL);
 
   ret = pthread_attr_setschedparam(&attr, &sparam);
   if (ret != OK)
@@ -257,7 +261,7 @@ static void sporadic_test_case(int32_t budget_1_ns, int32_t budget_2_ns)
     }
 
   ret = pthread_create(&sporadic_thread1, &attr, sporadic_func,
-                       (pthread_addr_t)g_ms_cnt1);
+                       &arg1);
   if (ret != 0)
     {
       printf("sporadic_test: ERROR: sporadic thread creation failed: %d\n",
@@ -288,7 +292,7 @@ static void sporadic_test_case(int32_t budget_1_ns, int32_t budget_2_ns)
     }
 
   ret = pthread_create(&sporadic_thread2, &attr, sporadic_func,
-                       (pthread_addr_t)g_ms_cnt2);
+                       &arg2);
   if (ret != 0)
     {
       printf("sporadic_test: ERROR: sporadic thread creation failed: %d\n",
@@ -305,10 +309,10 @@ static void sporadic_test_case(int32_t budget_1_ns, int32_t budget_2_ns)
       ASSERT(false);
     }
 
-  g_start_time = time(NULL);
+  shared.start_time = time(NULL);
 
-  sem_post(&g_sporadic_sem);
-  sem_post(&g_sporadic_sem);
+  sem_post(&shared.sem);
+  sem_post(&shared.sem);
 
   sleep(1);
 
@@ -318,7 +322,7 @@ static void sporadic_test_case(int32_t budget_1_ns, int32_t budget_2_ns)
   ret = pthread_cancel(sporadic_thread2);
   pthread_join(sporadic_thread2, &result);
 
-  sem_destroy(&g_sporadic_sem);
+  sem_destroy(&shared.sem);
   ret = sched_setparam(0, &myparam);
   if (ret != OK)
     {
@@ -335,6 +339,8 @@ int sporadic2_test(void)
 {
   int32_t budget_1_ns;
   int32_t budget_2_ns = 30 * 1000000;
+  int32_t ms_cnt1[2];
+  int32_t ms_cnt2[2];
   int i;
 
   printf("Sporadic 1: prio high %d, low %d, repl %" PRIi32 " ns\n",
@@ -347,13 +353,13 @@ int sporadic2_test(void)
        budget_1_ns <= MAX_BUDGET;
        budget_1_ns += 10 * 1000000, i++)
     {
-      sporadic_test_case(budget_1_ns, budget_2_ns);
+      sporadic_test_case(budget_1_ns, budget_2_ns, ms_cnt1, ms_cnt2);
 
       printf("%3d Sporadic 1 %09" PRIi32 " %6" PRIi32 " %6" PRIi32 "\n",
              i,
-             budget_1_ns, g_ms_cnt1[PRIO_HI_NDX], g_ms_cnt1[PRIO_LO_NDX]);
+             budget_1_ns, ms_cnt1[PRIO_HI_NDX], ms_cnt1[PRIO_LO_NDX]);
       printf("    Sporadic 2 %09" PRIi32 " %6" PRIi32 " %6" PRIi32 "\n",
-             budget_2_ns, g_ms_cnt2[PRIO_HI_NDX], g_ms_cnt2[PRIO_LO_NDX]);
+             budget_2_ns, ms_cnt2[PRIO_HI_NDX], ms_cnt2[PRIO_LO_NDX]);
     }
 
   return 0;
